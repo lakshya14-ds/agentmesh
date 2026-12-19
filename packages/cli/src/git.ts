@@ -1,0 +1,181 @@
+import { execFile } from "node:child_process";
+import { realpath } from "node:fs/promises";
+import { TextDecoder, promisify } from "node:util";
+import { checkoutSchema, gitObjectIdSchema, repoPathSchema, type Checkout } from "@agentmesh/contracts";
+
+const runFile = promisify(execFile);
+const gitOptions = ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false"];
+
+export class GitInspectionError extends Error {}
+
+export type GitChange = {
+  path: string;
+  indexStatus: string;
+  worktreeStatus: string;
+  originalPath?: string;
+};
+
+export type GitFileAtCommit =
+  | { path: string; kind: "file"; blob: string; mode: "100644" | "100755" }
+  | { path: string; kind: "missing" }
+  | { path: string; kind: "unsupported"; mode: string };
+
+export type GitSnapshot = {
+  checkout: Checkout;
+  changes: GitChange[];
+  dirtyPaths: string[];
+  files: Array<GitFileAtCommit & { pathDirty: boolean }>;
+};
+
+export type Ancestry =
+  | "same"
+  | "descendant"
+  | "target-not-descendant"
+  | "source-unavailable"
+  | "history-incomplete";
+
+function gitEnvironment() {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  return { ...env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
+}
+
+async function readGit(cwd: string, args: string[], absentCode?: number): Promise<string | null> {
+  try {
+    const { stdout } = await runFile("git", [...gitOptions, ...args], {
+      cwd,
+      env: gitEnvironment(),
+      encoding: "buffer",
+      maxBuffer: 16 * 1024 * 1024,
+      timeout: 15_000,
+      windowsHide: true,
+    });
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(stdout);
+  } catch (error) {
+    if (absentCode !== undefined && error instanceof Error && "code" in error && error.code === absentCode) {
+      return null;
+    }
+    throw new GitInspectionError(`Unable to read Git ${args[0] ?? "state"}`, { cause: error });
+  }
+}
+
+async function requireGit(cwd: string, args: string[]): Promise<string> {
+  const output = await readGit(cwd, args);
+  if (output === null) throw new GitInspectionError("Git output is unavailable");
+  return output;
+}
+
+function removeLineEnd(output: string): string {
+  return output.replace(/\r?\n$/, "");
+}
+
+function parseStatus(output: string): GitChange[] {
+  if (!output) return [];
+  if (!output.endsWith("\0")) throw new GitInspectionError("Incomplete Git status output");
+
+  const fields = output.slice(0, -1).split("\0");
+  const changes: GitChange[] = [];
+  for (let index = 0; index < fields.length; index++) {
+    const record = fields[index];
+    if (!record || record.length < 4 || record[2] !== " ") {
+      throw new GitInspectionError("Invalid Git status record");
+    }
+    const indexStatus = record.charAt(0);
+    const worktreeStatus = record.charAt(1);
+    const change: GitChange = { indexStatus, worktreeStatus, path: record.slice(3) };
+    if (/[RC]/.test(indexStatus + worktreeStatus)) {
+      const originalPath = fields[++index];
+      if (!originalPath) throw new GitInspectionError("Missing Git rename or copy source");
+      change.originalPath = originalPath;
+    }
+    changes.push(change);
+  }
+  return changes;
+}
+
+function dirtyPathsFor(changes: GitChange[]): string[] {
+  const paths = new Set<string>();
+  for (const change of changes) {
+    paths.add(change.path);
+    if (change.originalPath && (change.indexStatus === "R" || change.worktreeStatus === "R")) {
+      paths.add(change.originalPath);
+    }
+  }
+  return [...paths].sort();
+}
+
+export class GitRepository {
+  private constructor(public readonly root: string) {}
+
+  static async open(directory: string): Promise<GitRepository> {
+    const cwd = await realpath(directory);
+    const path = await requireGit(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel"]);
+    return new GitRepository(await realpath(removeLineEnd(path)));
+  }
+
+  async #readCheckout() {
+    const head = removeLineEnd(await requireGit(this.root, ["rev-parse", "--verify", "HEAD^{commit}"]));
+    const branch = await readGit(this.root, ["symbolic-ref", "--quiet", "--short", "HEAD"], 1);
+    const status = await requireGit(this.root, [
+      "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none", "--renames",
+    ]);
+    const checkout = checkoutSchema.parse({
+      head,
+      worktreeState: status ? "dirty" : "clean",
+      ...(branch === null ? {} : { branch: removeLineEnd(branch) }),
+    });
+    return { checkout, status };
+  }
+
+  async inspectFileAt(head: string, repoPath: string): Promise<GitFileAtCommit> {
+    gitObjectIdSchema.parse(head);
+    const path = repoPathSchema.parse(repoPath);
+    const output = await requireGit(this.root, ["ls-tree", "-z", "--full-tree", `${head}^{commit}`, "--", path]);
+    for (const record of output.split("\0")) {
+      const tab = record.indexOf("\t");
+      if (tab < 0 || record.slice(tab + 1) !== path) continue;
+      const [mode, type, blob] = record.slice(0, tab).split(" ");
+      if (!mode) throw new GitInspectionError("Invalid Git tree entry");
+      if (type === "blob" && (mode === "100644" || mode === "100755")) {
+        return { kind: "file", path, mode, blob: gitObjectIdSchema.parse(blob) };
+      }
+      return { kind: "unsupported", path, mode };
+    }
+    return { kind: "missing", path };
+  }
+
+  async snapshot(repoPaths: readonly string[] = []): Promise<GitSnapshot> {
+    const paths = [...new Set(repoPaths.map((path) => repoPathSchema.parse(path)))];
+    const start = await this.#readCheckout();
+    const changes = parseStatus(start.status);
+    const dirtyPaths = dirtyPathsFor(changes);
+    const files: GitSnapshot["files"] = [];
+    for (const path of paths) {
+      const file = await this.inspectFileAt(start.checkout.head, path);
+      const pathDirty = dirtyPaths.some((dirtyPath) => dirtyPath === path || path.startsWith(`${dirtyPath}/`));
+      files.push({ ...file, pathDirty });
+    }
+    const end = await this.#readCheckout();
+    if (
+      start.checkout.head !== end.checkout.head ||
+      start.checkout.branch !== end.checkout.branch ||
+      start.status !== end.status
+    ) {
+      throw new GitInspectionError("Git checkout changed during snapshot");
+    }
+    return { checkout: start.checkout, changes, dirtyPaths, files };
+  }
+
+  async compare(sourceHead: string, targetHead: string): Promise<Ancestry> {
+    gitObjectIdSchema.parse(sourceHead);
+    gitObjectIdSchema.parse(targetHead);
+    const source = await readGit(this.root, ["rev-parse", "--verify", "--quiet", `${sourceHead}^{commit}`], 1);
+    if (source === null || removeLineEnd(source) !== sourceHead) return "source-unavailable";
+    const target = await requireGit(this.root, ["rev-parse", "--verify", `${targetHead}^{commit}`]);
+    if (removeLineEnd(target) !== targetHead) throw new GitInspectionError("Target is not a Git commit");
+    if (sourceHead === targetHead) return "same";
+    const ancestor = await readGit(this.root, ["merge-base", "--is-ancestor", sourceHead, targetHead], 1);
+    if (ancestor !== null) return "descendant";
+    const shallow = await requireGit(this.root, ["rev-parse", "--is-shallow-repository"]);
+    return removeLineEnd(shallow) === "true" ? "history-incomplete" : "target-not-descendant";
+  }
+}

@@ -13,10 +13,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build": "pnpm -r run build",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "fixture:generate": "node fixtures/limit-demo.ts"
   },
   "dependencies": {
-    "@agentmesh/contracts": "workspace:*"
+    "@agentmesh/contracts": "workspace:*",
+    "@agentmesh/cli": "workspace:*"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

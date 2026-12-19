@@ -1,0 +1,18 @@
+{
+  "name": "@agentmesh/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./git": {
+      "types": "./dist/git.d.ts",
+      "import": "./dist/git.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@agentmesh/contracts": "workspace:*"
+  }
+}

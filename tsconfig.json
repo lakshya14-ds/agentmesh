@@ -1,5 +1,17 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "skipLibCheck": true },
-  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts"]
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "paths": {
+      "@agentmesh/contracts": [
+        "./packages/contracts/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
+    "fixtures/**/*.ts",
+    "vitest.config.ts"
+  ]
 }

@@ -38,8 +38,12 @@ pnpm smoke
 
 The smoke check imports the compiled package, so run it after the build. CI runs the same sequence on Ubuntu and Windows. See [the build log](docs/BUILD_LOG.md) for the starting baseline and pre-event work.
 
+## Generate the Git fixture
+
+Run `pnpm fixture:generate` to create an isolated A/B repository and print its path and full commit IDs. Optionally supply a new destination directory. The fixture leaves B checked out on `main`. A's decision document is unchanged in B, while the limit implementation changed. The fixture's unit check is `node --test src/limit.test.mjs` from the generated repository.
+
 ## Current checkpoint
 
-AM-01 established the workspace and AM-02 defines the shared v1 contracts. The next task is **AM-03**, the Git snapshot adapter and reproducible Git fixture. Start with `AGENTS.md`, `docs/BUILD_PLAN.md` and `docs/CONTRACTS_V1.md`. The viewer, check runner, and runtime AI integration are subsequent tasks.
+AM-01 established the workspace, AM-02 defined the v1 contracts, and AM-03 added the Git snapshot adapter and reproducible A/B fixture. The next task is **AM-04**, covering local persistence, structured checkpoint capture, and the named-check runner. Start with `AGENTS.md`, `docs/BUILD_PLAN.md` and `docs/CONTRACTS_V1.md`.
 
 For the judge path, the build will expose `pnpm demo:replay` to generate a temporary Git fixture, run the local verifier and export both reports. The README should document the resulting paths and `pnpm --filter viewer dev` for opening the report. The five-day estimate assumes one human maintainer with approximately six focused hours per day and three coding assistants. All planned commands, targets and sample paths in this brief refer to the planned implementation.
