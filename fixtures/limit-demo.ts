@@ -11,6 +11,10 @@ const timestamps = { a: "2026-12-21T04:00:00Z", b: "2026-12-21T04:01:00Z" };
 export async function createLimitFixture(destination?: string) {
   const root = destination ? resolve(destination) : await mkdtemp(join(tmpdir(), "agentmesh limit "));
   if (destination) await mkdir(root);
+  // Git for Windows rejects the \\.\nul device as GIT_CONFIG_GLOBAL. A path
+  // that never exists is silently treated as an empty global config, matching
+  // the /dev/null behavior on other platforms without changing any commit IDs.
+  const noGlobalConfig = process.platform === "win32" ? join(root, ".git", "no-global-config") : devNull;
 
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
   async function git(args: string[], timestamp?: string) {
@@ -24,7 +28,7 @@ export async function createLimitFixture(destination?: string) {
       cwd: root,
       env: {
         ...environment,
-        GIT_CONFIG_GLOBAL: devNull,
+        GIT_CONFIG_GLOBAL: noGlobalConfig,
         GIT_CONFIG_NOSYSTEM: "1",
         ...(timestamp ? { GIT_AUTHOR_DATE: timestamp, GIT_COMMITTER_DATE: timestamp } : {}),
       },

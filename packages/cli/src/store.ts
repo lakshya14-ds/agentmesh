@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open, link, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, link, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -126,6 +126,30 @@ export class LocalStore {
     const record = checkpointSchema.parse(await readJson(await this.#recordPath("checkpoints", id)));
     if (record.id !== id) throw new InputError("Checkpoint ID does not match its filename");
     return record;
+  }
+
+  /**
+   * Read-only, bounded, deterministic listing of stored evidence IDs for the
+   * model catalog. Confined to this repository's local store; temp files and
+   * malformed names are ignored, and IDs sort lexicographically so repeated
+   * runs offer the same prefix when the bound truncates the list.
+   */
+  async listEvidenceIds(limit: number): Promise<{ ids: string[]; truncated: boolean }> {
+    await this.#checkMetadata();
+    let names: string[];
+    try {
+      names = await readdir(join(this.#root, "evidence"));
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) return { ids: [], truncated: false };
+      throw error;
+    }
+    const ids = [...new Set(
+      names
+        .filter((name) => name.endsWith(".json"))
+        .map((name) => name.slice(0, -".json".length))
+        .filter((id) => recordIdSchema.safeParse(id).success),
+    )].sort();
+    return ids.length > limit ? { ids: ids.slice(0, limit), truncated: true } : { ids, truncated: false };
   }
 
   async readEvidence(id: string): Promise<Evidence | "missing" | "unsupported"> {

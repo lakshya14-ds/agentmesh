@@ -3,6 +3,9 @@
   "compilerOptions": {
     "skipLibCheck": true,
     "paths": {
+      "@agentmesh/ai": [
+        "./packages/ai/src/index.ts"
+      ],
       "@agentmesh/contracts": [
         "./packages/contracts/src/index.ts"
       ],

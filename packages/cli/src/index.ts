@@ -3,7 +3,9 @@ import { Command, CommanderError } from "commander";
 import { ZodError } from "zod";
 import { writeFile } from "node:fs/promises";
 import { stderr, stdout, cwd } from "node:process";
+import { AiExtractionError } from "@agentmesh/ai";
 import { CLI_EXIT_CODES } from "@agentmesh/contracts";
+import { resolveCheckpointRoute, runAiCheckpoint } from "./ai-checkpoint.js";
 import { captureCheck, captureCheckpoint } from "./capture.js";
 import { GitRepository } from "./git.js";
 import { InputError, LocalStore, readJson } from "./store.js";
@@ -27,12 +29,20 @@ program.command("init").description("Initialize local state").action(async () =>
 });
 
 program.command("checkpoint").description("Capture a structured handoff")
-  .requiredOption("--input <path>", "Path to a v1 checkpoint draft")
-  .action(async ({ input }: { input: string }) => {
-    const draft = await readJson(input);
+  .option("--input <path>", "Path to a v1 checkpoint draft (offline route)")
+  .option("--notes <path>", "Path to operator-approved notes (AI route)")
+  .option("--ai", "Submit the notes file to Gemini for draft extraction")
+  .action(async (options: { input?: string; notes?: string; ai?: boolean }) => {
+    const route = resolveCheckpointRoute(options);
     const { repo, store } = await openWorkspace(true);
-    const checkpoint = await captureCheckpoint(repo, store, draft);
-    stdout.write(`${checkpoint.id}\n`);
+    if (route.kind === "input") {
+      const draft = await readJson(route.input);
+      const checkpoint = await captureCheckpoint(repo, store, draft);
+      stdout.write(`${checkpoint.id}\n`);
+    } else {
+      const checkpoint = await runAiCheckpoint(repo, store, route.notes);
+      stdout.write(`${checkpoint.id}\n`);
+    }
   });
 
 program.command("check").description("Run an explicitly configured local check")
@@ -63,6 +73,14 @@ try {
 } catch (error) {
   if (error instanceof CommanderError) {
     process.exitCode = error.exitCode === 0 ? 0 : CLI_EXIT_CODES.invalidInput;
+  } else if (error instanceof AiExtractionError) {
+    stderr.write(`${error.message}\n`);
+    if (error.code === "missing-api-key" || error.code === "oversized-input") {
+      process.exitCode = CLI_EXIT_CODES.invalidInput;
+    } else {
+      stderr.write("No checkpoint was created. Recover offline with `agentmesh checkpoint --input <file>` using a structured v1 draft.\n");
+      process.exitCode = CLI_EXIT_CODES.inspectionOrIo;
+    }
   } else if (error instanceof InputError || error instanceof ZodError) {
     const message = error instanceof ZodError
       ? error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("\n")
