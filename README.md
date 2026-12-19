@@ -50,4 +50,4 @@ After building, use `node /absolute/path/to/agentmesh/packages/cli/dist/index.js
 
 ## Current checkpoint
 
-AM-01 through AM-05 implement the local path from a structured checkpoint to a verified report. The next task is **AM-06**, Gemini extraction of a structured checkpoint draft from approved notes. The published PDF and the AM-06 execution prompt describe the integration and live test.
+AM-01 through AM-05 implement the local path from a structured checkpoint to a verified report. The next task is **AM-06**, Gemini extraction of a structured checkpoint draft from approved notes. From the repository root, ask Muse Code to read [the full 19-page build plan](docs/AgentMesh_ForgeHacks_5-Day_Build_Plan.pdf) and [the repository instructions](AGENTS.md) before starting AM-06. For text access, use [the task schedule](docs/BUILD_PLAN.md) and [the architecture guide](docs/ARCHITECTURE.md).
