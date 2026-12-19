@@ -1,0 +1,80 @@
+import { mkdtemp, readFile, rm, writeFile, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, test } from "vitest";
+import { createLimitFixture } from "../../../fixtures/limit-demo.js";
+import { captureCheck, captureCheckpoint } from "../src/capture.js";
+import { GitRepository } from "../src/git.js";
+import { LocalStore } from "../src/store.js";
+
+let temp: string | undefined;
+async function setup() {
+  temp = await mkdtemp(join(tmpdir(), "agentmesh capture "));
+  const { root } = await createLimitFixture(join(temp, "repo"));
+  const repo = await GitRepository.open(root);
+  const store = new LocalStore(root);
+  return { root, repo, store, config: join(root, ".agentmesh", "checks.json") };
+}
+
+afterEach(async () => {
+  if (temp) await rm(temp, { recursive: true, force: true });
+  temp = undefined;
+});
+
+test("initializes concurrently and preserves custom checks and existing checkpoint state", async () => {
+  const { repo, store, config } = await setup();
+  expect(await repo.permitsLocalState()).toBe(true);
+  await Promise.all([store.init(), store.init()]);
+  const custom = JSON.stringify({ schemaVersion: 1, checks: { unit: { command: "node", args: ["--test"] } } });
+  await writeFile(config, custom);
+  const draft = {
+    schemaVersion: 1, task: { title: "Task", goal: "Finish it" }, authoringAgent: "Codex",
+    claims: [{ id: "decision", kind: "file-unchanged", text: "Decision", evidenceIds: [], paths: ["docs/limits.md"] }],
+    constraints: [], failedAttempts: [], nextActions: [],
+  };
+  const a = await captureCheckpoint(repo, store, draft);
+  const b = await captureCheckpoint(repo, store, draft);
+  await store.init();
+  expect(a.id).not.toBe(b.id);
+  expect(await store.readCheckpoint(a.id)).toEqual(a);
+  expect(await readFile(config, "utf8")).toBe(custom);
+  const [evidenceId] = a.claims[0]?.evidenceIds ?? [];
+  expect(await store.readEvidence(evidenceId!)).toMatchObject({ kind: "file", pathDirty: false });
+  await expect(store.saveCheckpoint(a)).rejects.toMatchObject({ code: "EEXIST" });
+  await expect(captureCheckpoint(repo, store, { ...draft, schemaVersion: 2 })).rejects.toThrow();
+});
+
+test("stores passing, failing, interrupted and dirty observations with local logs", async () => {
+  const { root, repo, store, config } = await setup();
+  await store.init();
+  const checks = {
+    unit: { command: "node", args: ["--test", "src/limit.test.mjs"] },
+    fail: { command: "node", args: ["-e", "process.exit(7)"] },
+    timeout: { command: "node", args: ["-e", "setTimeout(() => {}, 10000)"], timeoutMs: 100 },
+    dirty: { command: "node", args: ["-e", "require('node:fs').writeFileSync('local.txt', 'd')"] },
+    ...(process.platform === "win32" ? {} : {
+      interrupted: { command: "node", args: ["-e", "process.kill(process.pid, 'SIGTERM')"] },
+    }),
+  };
+  await writeFile(config, JSON.stringify({ schemaVersion: 1, checks }));
+  const pass = await captureCheck(repo, store, "unit");
+  expect(pass.outcome).toEqual({ status: "passed", exitCode: 0 });
+  expect(pass.startCheckout).toEqual(pass.endCheckout);
+  expect(await store.readEvidence(pass.id)).toEqual(pass);
+  expect(await readFile(join(root, pass.localLogRef), "utf8")).toContain("passes through values below the limit");
+  expect((await captureCheck(repo, store, "fail")).outcome).toEqual({ status: "failed", exitCode: 7 });
+  expect((await captureCheck(repo, store, "timeout")).outcome.status).toBe("timed-out");
+  if ("interrupted" in checks) {
+    expect((await captureCheck(repo, store, "interrupted")).outcome.status).toBe("interrupted");
+  }
+  const dirty = await captureCheck(repo, store, "dirty");
+  expect(dirty.endCheckout.worktreeState).toBe("dirty");
+  await expect(captureCheck(repo, store, "unconfigured")).rejects.toThrow("Unknown named check");
+});
+
+test("rejects symlink state directories", async () => {
+  if (process.platform === "win32") return;
+  const { root, store } = await setup();
+  await symlink(temp!, join(root, ".agentmesh"), "dir");
+  await expect(store.init()).rejects.toThrow("regular directories");
+});

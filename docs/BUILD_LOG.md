@@ -25,3 +25,7 @@ Codex was available in this environment. Antigravity and Muse Code host checks r
 This checkpoint is pre-event work. The next task is AM-04. AM-06 can proceed separately after the maintainer provides runtime access and a captured example for its live check.
 
 Verified on Linux with Git 2.56.1, Node 24.24.0 and pnpm 11.25.0. Frozen install, lint, typecheck, 24 tests, build and compiled smoke checks passed. The adapter tests include repeatable fixtures, commit ancestry, shallow history, path changes, dirty state and unchanged index bytes.
+
+## AM-04 · Dec 19, 2026 (IST)
+
+Based on `3e2b2c0`. Shipped the local CLI entry point, repeat-safe initialization, immutable atomic publication of validated checkpoint and evidence records, and the explicit named-check runner. The runner records the real outcome and pre/post Git checkouts. Capturing a structured checkpoint inspects declared file paths and attaches their local evidence IDs. Private state stays ignored. The AM-04 test pass covered repeated/concurrent initialization, persistence, refused overwrites, dirty/failing/interrupted processes and timeouts.

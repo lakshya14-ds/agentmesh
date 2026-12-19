@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { TextDecoder, promisify } from "node:util";
-import { checkoutSchema, gitObjectIdSchema, repoPathSchema, type Checkout } from "@agentmesh/contracts";
+import { CLI_DEFAULTS, checkoutSchema, gitObjectIdSchema, repoPathSchema, type Checkout } from "@agentmesh/contracts";
 
 const runFile = promisify(execFile);
-const gitOptions = ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false"];
+const gitOptions = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 
 export class GitInspectionError extends Error {}
 
@@ -41,7 +41,8 @@ function gitEnvironment() {
 
 async function readGit(cwd: string, args: string[], absentCode?: number): Promise<string | null> {
   try {
-    const { stdout } = await runFile("git", [...gitOptions, ...args], {
+    const pathspec = args[0] === "check-ignore" ? [] : ["--literal-pathspecs"];
+    const { stdout } = await runFile("git", [...gitOptions, ...pathspec, ...args], {
       cwd,
       env: gitEnvironment(),
       encoding: "buffer",
@@ -110,6 +111,12 @@ export class GitRepository {
     const cwd = await realpath(directory);
     const path = await requireGit(cwd, ["rev-parse", "--path-format=absolute", "--show-toplevel"]);
     return new GitRepository(await realpath(removeLineEnd(path)));
+  }
+
+  async permitsLocalState(): Promise<boolean> {
+    const path = CLI_DEFAULTS.stateDirectory;
+    const tracked = await requireGit(this.root, ["ls-files", "-z", "--", path]);
+    return !tracked && await readGit(this.root, ["check-ignore", "-q", "--", `${path}/metadata.json`], 1) !== null;
   }
 
   async #readCheckout() {

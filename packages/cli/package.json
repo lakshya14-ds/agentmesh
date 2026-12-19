@@ -13,6 +13,11 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
-    "@agentmesh/contracts": "workspace:*"
+    "@agentmesh/contracts": "workspace:*",
+    "commander": "14.0.3",
+    "zod": "4.3.6"
+  },
+  "bin": {
+    "agentmesh": "./bin/agentmesh.mjs"
   }
 }

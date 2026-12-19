@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -35,6 +35,8 @@ export async function createLimitFixture(destination?: string) {
   }
 
   await git(["init", "--template=", "--object-format=sha1", "--initial-branch=main"]);
+  await mkdir(join(root, ".git", "info"), { recursive: true });
+  await appendFile(join(root, ".git", "info", "exclude"), "\n.agentmesh/\n");
   await mkdir(join(root, "docs"));
   await mkdir(join(root, "src"));
   await writeFile(join(root, ".gitattributes"), "* text eol=lf\n");
