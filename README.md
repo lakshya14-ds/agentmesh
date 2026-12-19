@@ -4,9 +4,7 @@
 
 **Submission:** ForgeHacks December 2026 · Open Innovation · five build days, Dec 21–25 IST. This is the implementation brief. The application, benchmark results, and integrations are deliverables of the build.
 
-## Copy into the build repository
-
-Copy `AGENTS.md`, `docs/`, and `skills/` into the repository. Use this README as the initial project README or merge it into an existing one. Preserve existing repository guidance and integrate any conflicting instructions with the maintainer before making edits. The canonical filename is `AGENTS.md` (plural). Keep one canonical instruction file and point your other agents to it.
+## Project files
 
 | File | Read it for |
 |---|---|
@@ -16,6 +14,7 @@ Copy `AGENTS.md`, `docs/`, and `skills/` into the repository. Use this README as
 | `docs/VERIFICATION.md` | Schemas, evidence provenance, states and reason codes |
 | `docs/CONTRACTS_V1.md` | Shared wire formats, JSON fixtures, CLI defaults and downstream agent handoff |
 | `docs/BUILD_PLAN.md` | Five days, owners, prerequisites, task IDs and acceptance gates |
+| `docs/AM-06_MUSE_CODE_PROMPT.md` | Ready-to-paste Muse Code handoff for the next task |
 | `docs/TEST_PLAN.md` | Required test cases, CI and benchmark method |
 | `docs/DEMO_SUBMISSION.md` | Fixture, 3-minute script, Devpost and release checklist |
 | `docs/RELEASE_ROADMAP.md` | Failure playbook, release boundaries, and path to real users |
