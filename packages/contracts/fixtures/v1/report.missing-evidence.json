@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "checkpointId": "checkpoint-limit",
+  "generatedAt": "2026-12-21T04:00:00Z",
+  "task": {
+    "title": "Resume the limit change",
+    "goal": "Finish the limit regression coverage and verify the receiving checkout."
+  },
+  "sourceCheckout": {
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "branch": "main",
+    "worktreeState": "clean"
+  },
+  "targetCheckout": {
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "branch": "main",
+    "worktreeState": "clean"
+  },
+  "verifierVersion": "0.1.0",
+  "providerMode": "none",
+  "results": [
+    {
+      "claimId": "claim-manual",
+      "kind": "assertion",
+      "text": "The happy path was manually validated.",
+      "status": "unverified",
+      "reasonCode": "EVIDENCE_MISSING",
+      "supportingEvidenceIds": [],
+      "nextAction": "Ask for the manual validation evidence."
+    }
+  ]
+}

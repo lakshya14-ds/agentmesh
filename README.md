@@ -14,6 +14,7 @@ Copy `AGENTS.md`, `docs/`, and `skills/` into the repository. Use this README as
 | `docs/PRODUCT.md` | Problem statement, user journey, scope and competitive case |
 | `docs/ARCHITECTURE.md` | Stack, code ownership, data flow, user entry points |
 | `docs/VERIFICATION.md` | Schemas, evidence provenance, states and reason codes |
+| `docs/CONTRACTS_V1.md` | Shared wire formats, JSON fixtures, CLI defaults and downstream agent handoff |
 | `docs/BUILD_PLAN.md` | Five days, owners, prerequisites, task IDs and acceptance gates |
 | `docs/TEST_PLAN.md` | Required test cases, CI and benchmark method |
 | `docs/DEMO_SUBMISSION.md` | Fixture, 3-minute script, Devpost and release checklist |
@@ -37,8 +38,8 @@ pnpm smoke
 
 The smoke check imports the compiled package, so run it after the build. CI runs the same sequence on Ubuntu and Windows. See [the build log](docs/BUILD_LOG.md) for the starting baseline and pre-event work.
 
-## First task
+## Current checkpoint
 
-Start a new coding-agent session with the repository and say **“Read AGENTS.md and the documentation index. Locate AM-01 in docs/BUILD_PLAN.md and implement AM-01 only.”** Subsequent task prompts can refer to the stable AM IDs. Begin with `AM-01` even if you have already created a repository. Reuse valid scaffolding and document the baseline.
+AM-01 established the workspace and AM-02 defines the shared v1 contracts. The next task is **AM-03**, the Git snapshot adapter and reproducible Git fixture. Start with `AGENTS.md`, `docs/BUILD_PLAN.md` and `docs/CONTRACTS_V1.md`. The viewer, check runner, and runtime AI integration are subsequent tasks.
 
 For the judge path, the build will expose `pnpm demo:replay` to generate a temporary Git fixture, run the local verifier and export both reports. The README should document the resulting paths and `pnpm --filter viewer dev` for opening the report. The five-day estimate assumes one human maintainer with approximately six focused hours per day and three coding assistants. All planned commands, targets and sample paths in this brief refer to the planned implementation.

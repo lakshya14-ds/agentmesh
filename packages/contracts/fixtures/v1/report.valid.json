@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "checkpointId": "checkpoint-limit",
+  "generatedAt": "2026-12-21T04:00:00Z",
+  "task": {
+    "title": "Resume the limit change",
+    "goal": "Finish the limit regression coverage and verify the receiving checkout."
+  },
+  "sourceCheckout": {
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "branch": "main",
+    "worktreeState": "clean"
+  },
+  "targetCheckout": {
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "branch": "main",
+    "worktreeState": "clean"
+  },
+  "verifierVersion": "0.1.0",
+  "providerMode": "none",
+  "results": [
+    {
+      "claimId": "claim-decision",
+      "kind": "file-unchanged",
+      "text": "The limit decision is recorded in docs/limits.md.",
+      "status": "applicable",
+      "reasonCode": "FILE_UNCHANGED",
+      "supportingEvidenceIds": [
+        "file-limits"
+      ]
+    },
+    {
+      "claimId": "claim-unit-pass",
+      "kind": "test-passed",
+      "text": "Unit tests passed on the source checkout.",
+      "status": "needs-fresh-check",
+      "reasonCode": "TEST_COMMIT_CHANGED",
+      "supportingEvidenceIds": [
+        "run-unit-a"
+      ],
+      "nextAction": "Rerun the approved unit check on the receiving checkout."
+    },
+    {
+      "claimId": "claim-followup",
+      "kind": "workflow",
+      "text": "Add a regression test for the upper limit.",
+      "status": "historical-pending",
+      "reasonCode": "DECLARED_PENDING",
+      "supportingEvidenceIds": [],
+      "nextAction": "Add the missing regression case."
+    },
+    {
+      "claimId": "claim-manual",
+      "kind": "assertion",
+      "text": "The happy path was manually validated.",
+      "status": "unverified",
+      "reasonCode": "EVIDENCE_MISSING",
+      "supportingEvidenceIds": [],
+      "nextAction": "Ask for the manual validation evidence."
+    }
+  ]
+}

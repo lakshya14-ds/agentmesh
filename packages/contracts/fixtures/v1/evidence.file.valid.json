@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "file-limits",
+  "kind": "file",
+  "sourceHead": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "path": "docs/limits.md",
+  "blob": "cccccccccccccccccccccccccccccccccccccccc",
+  "mode": "100644",
+  "pathDirty": false
+}
