@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { Command, CommanderError } from "commander";
 import { ZodError } from "zod";
+import { writeFile } from "node:fs/promises";
 import { stderr, stdout, cwd } from "node:process";
 import { CLI_EXIT_CODES } from "@agentmesh/contracts";
 import { captureCheck, captureCheckpoint } from "./capture.js";
 import { GitRepository } from "./git.js";
 import { InputError, LocalStore, readJson } from "./store.js";
+import { verifyCheckpoint } from "./verify.js";
 
 async function openWorkspace(forWrite = false) {
   const repo = await GitRepository.open(cwd());
@@ -40,6 +42,20 @@ program.command("check").description("Run an explicitly configured local check")
     const evidence = await captureCheck(repo, store, name);
     stdout.write(JSON.stringify(evidence, null, 2) + "\n");
     process.exitCode = evidence.outcome.exitCode ?? CLI_EXIT_CODES.inspectionOrIo;
+  });
+
+program.command("verify <id>").description("Verify a handoff against the receiving checkout")
+  .option("--out <path>", "Write JSON to a new file instead of stdout")
+  .action(async (id: string, { out }: { out?: string }) => {
+    const { repo, store } = await openWorkspace();
+    const { report, inspectionFailed } = await verifyCheckpoint(repo, store, id);
+    const contents = JSON.stringify(report, null, 2) + "\n";
+    if (out) await writeFile(out, contents, { flag: "wx", mode: 0o600 });
+    else stdout.write(contents);
+    if (inspectionFailed) {
+      stderr.write("Git inspection was incomplete. The report contains the available results.\n");
+      process.exitCode = CLI_EXIT_CODES.inspectionOrIo;
+    }
   });
 
 try {

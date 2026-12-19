@@ -29,3 +29,11 @@ Verified on Linux with Git 2.56.1, Node 24.24.0 and pnpm 11.25.0. Frozen install
 ## AM-04 · Dec 19, 2026 (IST)
 
 Based on `3e2b2c0`. Shipped the local CLI entry point, repeat-safe initialization, immutable atomic publication of validated checkpoint and evidence records, and the explicit named-check runner. The runner records the real outcome and pre/post Git checkouts. Capturing a structured checkpoint inspects declared file paths and attaches their local evidence IDs. Private state stays ignored. The AM-04 test pass covered repeated/concurrent initialization, persistence, refused overwrites, dirty/failing/interrupted processes and timeouts.
+
+## AM-05 · Dec 19, 2026 (IST)
+
+Based on AM-04 commit `fe4744a`. Implemented the pure verifier in `packages/core` and the read-only CLI `verify` flow. Validated reports retain the v1 wire format. Local evidence is read by validated ID from the trusted local state directory. Missing and malformed evidence remain unverified. The runner stores actual program outcomes, while the verifier determines whether an outcome applies to a stable clean checkout. Report text applies basic local-path and credential-assignment redaction. Reports carry no local logs.
+
+The executed Day 2 replay captured a passing `unit` receipt at fixture commit `e431472c6ab9` and verified at `e3b585a3fc10`. The ordered result codes were `FILE_UNCHANGED`, `TEST_COMMIT_CHANGED`, `DECLARED_PENDING` and `EVIDENCE_MISSING`. The compiled smoke also checks that verification preserves Git status and index bytes. `pnpm demo:replay` creates a fresh captured checkpoint, its emitted JSON report and a sanitized `.agentmesh/muse-notes.md` for AM-06.
+
+Both Day 2 Codex tasks were completed before the event. The Gemini extraction path and live provider verification belong to AM-06. Hosted Windows CI remains unverified here.

@@ -14,7 +14,8 @@
     "test": "vitest run",
     "build": "pnpm -r run build",
     "smoke": "node scripts/smoke.mjs",
-    "fixture:generate": "node fixtures/limit-demo.ts"
+    "fixture:generate": "node fixtures/limit-demo.ts",
+    "demo:replay": "node scripts/replay-day2.mjs"
   },
   "dependencies": {
     "@agentmesh/contracts": "workspace:*",

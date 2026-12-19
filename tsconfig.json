@@ -5,6 +5,9 @@
     "paths": {
       "@agentmesh/contracts": [
         "./packages/contracts/src/index.ts"
+      ],
+      "@agentmesh/core": [
+        "./packages/core/src/index.ts"
       ]
     }
   },

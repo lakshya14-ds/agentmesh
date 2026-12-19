@@ -116,7 +116,7 @@ export class GitRepository {
   async permitsLocalState(): Promise<boolean> {
     const path = CLI_DEFAULTS.stateDirectory;
     const tracked = await requireGit(this.root, ["ls-files", "-z", "--", path]);
-    return !tracked && await readGit(this.root, ["check-ignore", "-q", "--", `${path}/metadata.json`], 1) !== null;
+    return !tracked && await readGit(this.root, ["check-ignore", "-q", "--", `${path}/`], 1) !== null;
   }
 
   async #readCheckout() {

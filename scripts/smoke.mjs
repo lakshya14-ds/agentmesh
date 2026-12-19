@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { URL } from "node:url";
 import { GitRepository } from "@agentmesh/cli/git";
 import { SCHEMA_VERSION, verifyReportSchema } from "@agentmesh/contracts";
+import { replayDay2 } from "./replay-day2.mjs";
 import { createLimitFixture } from "../fixtures/limit-demo.ts";
 
 function readFixture(name) {
@@ -34,6 +35,8 @@ try {
   assert.ok(snapshot.files.every(({ kind, pathDirty }) => kind === "file" && !pathDirty));
   assert.equal(await git.compare(commitA, commitB), "descendant");
   log("Smoke passed: the compiled Git adapter inspected the generated A/B fixture.");
+  await replayDay2(join(temp, "day 2"));
+  log("Smoke passed: Day 2 CLI captured a real receipt, matched all golden verdicts, and preserved the checkout.");
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

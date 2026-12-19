@@ -16,7 +16,7 @@ Wire values for claim status are `applicable`, `needs-fresh-check`, `historical-
 
 The shared fixtures are in `packages/contracts/fixtures/v1/`. Use `report.valid.json` for a report with all four outcomes and `report.missing-evidence.json` for an accepted report with an unverified claim. The unsupported-version and malformed reports are both rejected. The checkpoint and two evidence fixtures are illustrative inputs for future capture/verification work. Their object IDs and receipts are synthetic.
 
-`CLI_DEFAULTS` puts private state under `.agentmesh/`, writes verify and resume to stdout by default, and makes AI opt-in. `CLI_EXIT_CODES` defines success (0), invalid input (2) and inspection/I/O failure (3). A valid report can contain stale claims while the command succeeds. The named-check runner will propagate a nonzero outcome for a failed check. CLI implementation arrives in later tasks.
+`CLI_DEFAULTS` puts private state under `.agentmesh/`, writes verify and resume to stdout by default, and makes AI opt-in. `CLI_EXIT_CODES` defines success (0), invalid input (2) and inspection/I/O failure (3). A valid report can contain stale claims while the command succeeds. The named-check runner will propagate a nonzero outcome for a failed check. Day 2 implements `init`, `check --name`, `checkpoint --input` and `verify` in `packages/cli/src/index.ts`. `pnpm demo:replay` exercises these commands against real Git and check evidence. `captureCheckpoint` accepts an untrusted draft, validates it and captures local Git metadata.
 
 ## Consumer sign-off
 
