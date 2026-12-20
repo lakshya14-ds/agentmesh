@@ -65,11 +65,19 @@ export async function replayDay2(destination) {
   const rows = ({ results }) => results.map(({ claimId, status, reasonCode }) => ({ claimId, status, reasonCode }));
   assert.deepEqual(rows(report), rows(golden));
   assert.equal(report.targetCheckout.head, commitB);
+  const artifacts = { report: local("report.json"), packet: local("RESUME.md") };
+  await mesh("verify", id, "--out", artifacts.report);
+  await mesh("resume", id, "--out", artifacts.packet);
+  const exported = verifyReportSchema.parse(JSON.parse(await readFile(artifacts.report, "utf8")));
+  assert.deepEqual(rows(exported), rows(report));
+  const stale = report.results.find(({ claimId }) => claimId === "claim-unit-pass");
+  const packet = await readFile(artifacts.packet, "utf8");
+  assert.ok(stale?.nextAction);
+  assert.ok(packet.includes(stale.nextAction));
+  assert.ok(packet.includes(receipt.id));
   assert.equal(await git("status", "--porcelain"), status);
   assert.deepEqual(await readFile(join(root, ".git", "index")), index);
-  await mesh("verify", id, "--out", local("report.json"));
-  assert.deepEqual(rows(verifyReportSchema.parse(JSON.parse(await readFile(local("report.json"), "utf8")))), rows(report));
-  return { root, commitA, commitB, checkpoint, receipt, report };
+  return { root, commitA, commitB, checkpoint, receipt, report, artifacts };
 }
 
 if (argv[1] && import.meta.url === pathToFileURL(resolve(argv[1])).href) {

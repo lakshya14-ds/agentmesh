@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { TextDecoder, promisify } from "node:util";
 import { CLI_DEFAULTS, checkoutSchema, gitObjectIdSchema, repoPathSchema, type Checkout } from "@agentmesh/contracts";
+import { gitInspectionEnvironment } from "./git-environment.js";
 
 const runFile = promisify(execFile);
 const gitOptions = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
@@ -34,17 +35,12 @@ export type Ancestry =
   | "source-unavailable"
   | "history-incomplete";
 
-function gitEnvironment() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
-  return { ...env, GIT_NO_LAZY_FETCH: "1", GIT_NO_REPLACE_OBJECTS: "1" };
-}
-
 async function readGit(cwd: string, args: string[], absentCode?: number): Promise<string | null> {
   try {
     const pathspec = args[0] === "check-ignore" ? [] : ["--literal-pathspecs"];
     const { stdout } = await runFile("git", [...gitOptions, ...pathspec, ...args], {
       cwd,
-      env: gitEnvironment(),
+      env: gitInspectionEnvironment(cwd),
       encoding: "buffer",
       maxBuffer: 16 * 1024 * 1024,
       timeout: 15_000,

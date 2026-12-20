@@ -2,6 +2,8 @@
 
 Test the verifier as pure data, the adapters through real disposable Git repos, and the product through its public CLI. Use Vitest with a clean temporary directory per test. Pin fixture content and expected verdicts. Use programmatic Git arguments and add coverage on Ubuntu and Windows. Run default CI without API keys. The maintainer separately records the live model and host smoke results.
 
+Run `pnpm test:regression` after `pnpm build`. The Ubuntu and Windows CI jobs include it. It uses a real shallow clone missing the source commit, a real same-commit check with a spaced path argument, a changed check definition, and unrelated and referenced worktree edits. Each verification compares the before and after Git status and index bytes. For a fresh-checkout check, install from the lockfile in a clean clone of the candidate, build, run `pnpm smoke`, and run `pnpm test:regression` there.
+
 | Case | Expected outcome |
 |---|---|
 | **V01 · unchanged clean checkout** | Proven file and observed test pass both apply. |

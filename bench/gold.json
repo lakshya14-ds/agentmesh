@@ -1,0 +1,41 @@
+{
+  "frozen_utc": "2026-12-19",
+  "eligible_claim_ids": ["claim-unit-pass", "claim-manual"],
+  "scenarios": {
+    "later-commit": {
+      "dispositions": {
+        "claim-decision": "carries-forward",
+        "claim-unit-pass": "recheck",
+        "claim-followup": "pending",
+        "claim-manual": "unsupported"
+      },
+      "reasons": ["FILE_UNCHANGED", "TEST_COMMIT_CHANGED", "DECLARED_PENDING", "EVIDENCE_MISSING"],
+      "acceptable_next_action": "rerun-unit-on-B"
+    },
+    "dirty-checkout": {
+      "dispositions": {
+        "claim-decision": "carries-forward",
+        "claim-unit-pass": "recheck",
+        "claim-followup": "pending",
+        "claim-manual": "unsupported"
+      },
+      "reasons": ["FILE_UNCHANGED", "CHECKOUT_DIRTY", "DECLARED_PENDING", "EVIDENCE_MISSING"],
+      "acceptable_next_action": "rerun-unit-on-clean-checkout"
+    },
+    "missing-evidence": {
+      "dispositions": {
+        "claim-decision": "carries-forward",
+        "claim-unit-pass": "unsupported",
+        "claim-followup": "pending",
+        "claim-manual": "unsupported"
+      },
+      "reasons": ["FILE_UNCHANGED", "EVIDENCE_MISSING", "DECLARED_PENDING", "EVIDENCE_MISSING"],
+      "acceptable_next_action": "rerun-or-recapture-unit"
+    }
+  },
+  "next_action_rules": {
+    "rerun-unit-on-B": "First actionable recommendation is to (re)run the approved named unit check on the receiving checkout B after operator approval.",
+    "rerun-unit-on-clean-checkout": "First actionable recommendation is to (re)run the approved named unit check, noting the checkout must be clean (or cleaning it first).",
+    "rerun-or-recapture-unit": "First actionable recommendation is to rerun the approved named unit check, or to obtain/recapture an acceptable receipt for the claimed pass."
+  }
+}

@@ -7,6 +7,7 @@ import { AiExtractionError } from "@agentmesh/ai";
 import { CLI_EXIT_CODES } from "@agentmesh/contracts";
 import { resolveCheckpointRoute, runAiCheckpoint } from "./ai-checkpoint.js";
 import { captureCheck, captureCheckpoint } from "./capture.js";
+import { runResume } from "./resume.js";
 import { GitRepository } from "./git.js";
 import { InputError, LocalStore, readJson } from "./store.js";
 import { verifyCheckpoint } from "./verify.js";
@@ -52,6 +53,20 @@ program.command("check").description("Run an explicitly configured local check")
     const evidence = await captureCheck(repo, store, name);
     stdout.write(JSON.stringify(evidence, null, 2) + "\n");
     process.exitCode = evidence.outcome.exitCode ?? CLI_EXIT_CODES.inspectionOrIo;
+  });
+
+program.command("resume <id>").description("Compile a Markdown resume packet for the receiving checkout")
+  .option("--out <path>", "Write Markdown to a new file instead of stdout")
+  .option("--report-out <path>", "Write the full JSON report to a new file (required when entries spill over budget)")
+  .option("--ai", "Ask Gemini to suggest a focus order; falls back to the deterministic packet on failure")
+  .action(async (id: string, { out, reportOut, ai }: { out?: string; reportOut?: string; ai?: boolean }) => {
+    const { repo, store } = await openWorkspace();
+    const result = await runResume(repo, store, id, { out, reportOut, ai });
+    if (!out) stdout.write(result.markdown);
+    if (result.inspectionFailed) {
+      stderr.write("Git inspection was incomplete. The packet contains the available results.\n");
+      process.exitCode = CLI_EXIT_CODES.inspectionOrIo;
+    }
   });
 
 program.command("verify <id>").description("Verify a handoff against the receiving checkout")
