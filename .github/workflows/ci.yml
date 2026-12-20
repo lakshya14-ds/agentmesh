@@ -30,4 +30,5 @@ jobs:
       - run: pnpm build
       - run: pnpm smoke
       - run: pnpm test:regression
+      - run: pnpm demo:replay
       - run: pnpm demo:reconcile

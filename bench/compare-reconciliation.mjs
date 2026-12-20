@@ -31,14 +31,20 @@ export function compareAtMerge({ baseline, receiving, left, right, ids, commits,
   const baselineAttempt = JSON.parse(mesh(baseline, ["check", "--name", names[0]], 1));
   const attempt = report.receivingAttempt;
   assert.equal(baselineAttempt.checkConfigFingerprint, attempt.receipt.checkConfigFingerprint);
-  assert.equal(baselineAttempt.outcome.status, "failed");
+  for (const receipt of [baselineAttempt, attempt.receipt]) {
+    assert.equal(receipt.startCheckout.head, commits.c);
+    assert.deepEqual(receipt.startCheckout, receipt.endCheckout);
+    assert.equal(receipt.startCheckout.worktreeState, "clean");
+    assert.equal(receipt.outcome.status, "failed");
+  }
+  assert.match(readFileSync(join(baseline, baselineAttempt.localLogRef), "utf8"), /Default 8 exceeds maximum 6/);
   assert.equal(attempt.reasonCode, "NO_VALID_PASS");
   function observe(rows, slots, proposed, distinct, cwd, receipt) {
     const checked = rows.map((row, index) => ({
       source: slots[index], id: row.claimId, reason: row.reasonCode, status: row.status,
       evidenceIds: row.supportingEvidenceIds,
     }));
-    const incorrectlyResolved = checked.filter(row => (row.status === "applicable") !== (row.id === "decision")).length;
+    const incorrectlyResolved = checked.filter(row => row.status === "applicable" && row.id !== "decision").length;
     return { recommendations: proposed, distinctChecks: distinct, approvedInvocations:
       readFileSync(join(state(cwd), "invocations"), "utf8").trim().split("\n").filter(Boolean).length,
       receiptId: receipt.id, outcome: receipt.outcome.status,

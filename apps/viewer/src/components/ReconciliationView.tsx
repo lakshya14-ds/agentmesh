@@ -18,7 +18,7 @@ export function ReconciliationView({ report }: { report: ReconciliationReport })
       <div className="grid gap-4 md:grid-cols-2">
         <section className={panel}>
           <h3 className={heading}>Shared checks</h3>
-          {!report.checkGroups.length && <p>No eligible checks on this checkout.</p>}
+          {!report.checkGroups.length && <p>{report.inspection === "incomplete" ? "Check eligibility could not be established." : "No eligible checks on this checkout."}</p>}
           {report.checkGroups.map(group => {
             const resolved = attempt?.reasonCode === "TEST_PASS_MATCHED" &&
               receipt?.namedCheck === group.namedCheck && receipt.checkConfigFingerprint === group.checkConfigFingerprint;

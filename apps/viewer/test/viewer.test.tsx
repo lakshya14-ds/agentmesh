@@ -48,6 +48,18 @@ describe("AgentMesh report viewer", () => {
     expect(screen.getByText("unit · passed")).toBeInTheDocument();
   });
 
+  it("keeps eligibility unknown when receiving inspection is incomplete", async () => {
+    const report = JSON.parse(reconciliationRaw);
+    report.inspection = "incomplete";
+    report.checkGroups = [];
+    delete report.receivingAttempt;
+    render(<App />);
+    const file = makeJsonFile(JSON.stringify(report), "partial.json");
+    fireEvent.change(getFileInput(), { target: { files: [file] } });
+    expect(await screen.findByText("Check eligibility could not be established.")).toBeInTheDocument();
+    expect(screen.queryByText("No eligible checks on this checkout.")).not.toBeInTheDocument();
+  });
+
   it("starts with clear initial load actions and no fabricated rows", () => {
     render(<App />);
     expect(screen.getByRole("heading", { name: "Open a verified AgentMesh JSON report" })).toBeInTheDocument();
