@@ -115,15 +115,15 @@ function readStatus(error: unknown): number | undefined {
   return typeof status === "number" ? status : undefined;
 }
 
-function isAbort(error: unknown): boolean {
-  return (
-    (typeof DOMException !== "undefined" && error instanceof DOMException && error.name === "AbortError") ||
-    (error instanceof Error && (error.name === "AbortError" || error.message.toLowerCase().includes("abort")))
-  );
-}
+const PROVIDER_FAILURE_MESSAGES = {
+  "request-timeout": "The model request was aborted.",
+  "rate-limited": "The model rate limit was hit.",
+  "transient-failure": "The model request failed transiently.",
+  "provider-error": "The model request failed.",
+} as const;
 
-function classifyFailure(error: unknown): { code: ExtractionErrorCode; retryable: boolean } {
-  if (isAbort(error)) return { code: "request-timeout", retryable: false };
+function classifyFailure(error: unknown): { code: keyof typeof PROVIDER_FAILURE_MESSAGES; retryable: boolean } {
+  if (error instanceof Error && error.name === "AbortError") return { code: "request-timeout", retryable: false };
   const status = readStatus(error);
   if (status === 429) return { code: "rate-limited", retryable: true };
   if (status !== undefined) {
@@ -131,7 +131,7 @@ function classifyFailure(error: unknown): { code: ExtractionErrorCode; retryable
     return { code: "provider-error", retryable: false };
   }
   // No HTTP status: network or transport failure. Treat as transient.
-  if (error instanceof TypeError || error instanceof Error) return { code: "transient-failure", retryable: true };
+  if (error instanceof Error) return { code: "transient-failure", retryable: true };
   return { code: "provider-error", retryable: false };
 }
 
@@ -195,29 +195,41 @@ function sanitizeDraft(value: unknown, catalog: EvidenceCatalogEntry[]): { draft
 
 async function runAttempt(
   provider: ExtractionProvider,
-  request: ExtractionProviderRequest,
+  request: Omit<ExtractionProviderRequest, "signal">,
   timeoutMs: number,
   callerSignal: AbortSignal | undefined,
 ): Promise<string> {
   const controller = new AbortController();
-  const onCallerAbort = () => controller.abort(callerSignal?.reason);
-  if (callerSignal) {
-    if (callerSignal.aborted) controller.abort(callerSignal.reason);
-    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  const { promise: interruption, reject } = Promise.withResolvers<never>();
+  const cancel = (failure: AiExtractionError) => {
+    reject(failure);
+    controller.abort(failure);
+  };
+  const onCallerAbort = () => cancel(new AiExtractionError(
+    "request-timeout", "The extraction request was cancelled before it completed.",
+  ));
+  if (callerSignal?.aborted) {
+    onCallerAbort();
+    return interruption;
   }
-  const timer = setTimeout(() => controller.abort(new Error("Extraction request exceeded its deadline")), timeoutMs);
+  callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
+  const timeout = new AiExtractionError(
+    "request-timeout", `The extraction request exceeded its ${timeoutMs} ms deadline and was cancelled.`,
+  );
+  const deadline = performance.now() + timeoutMs;
+  const timer = setTimeout(() => cancel(timeout), timeoutMs);
   try {
-    return await provider({ ...request, signal: controller.signal });
-  } catch (error) {
-    if (controller.signal.aborted && isAbort(error)) {
-      throw new AiExtractionError(
-        "request-timeout",
-        callerSignal?.aborted
-          ? "The extraction request was cancelled before it completed."
-          : `The extraction request exceeded its ${timeoutMs} ms deadline and was cancelled.`,
-      );
+    const response = Promise.resolve().then(() => {
+      controller.signal.throwIfAborted();
+      return provider({ ...request, signal: controller.signal });
+    });
+    const text = await Promise.race([interruption, response]);
+    if (performance.now() >= deadline) {
+      // The response can settle before the timer runs when the event loop is busy.
+      controller.abort(timeout);
+      throw timeout;
     }
-    throw error;
+    return text;
   } finally {
     clearTimeout(timer);
     callerSignal?.removeEventListener("abort", onCallerAbort);
@@ -247,12 +259,11 @@ export async function extractCheckpointDraft(
     );
   }
 
-  const request: ExtractionProviderRequest = {
+  const request: Omit<ExtractionProviderRequest, "signal"> = {
     model,
     systemInstruction: SYSTEM_INSTRUCTION,
     userContent: `Approved notes:\n${notes}\n\n${catalogText(catalog)}`,
     responseJsonSchema: draftJsonSchema,
-    signal: signal ?? AbortSignal.timeout(timeoutMs),
   };
 
   let attempts = 0;
@@ -266,7 +277,7 @@ export async function extractCheckpointDraft(
       const validated = checkpointInputSchema.safeParse(draft);
       if (!validated.success) {
         const detail = validated.error.issues
-          .map((issue) => `${issue.path.join(".") || "draft"}: ${issue.message}`)
+          .map((issue) => `${issue.path.join(".") || "draft"}: ${issue.code}`)
           .join("; ")
           .slice(0, 500);
         throw new AiExtractionError("schema-mismatch", `The model draft failed draft validation: ${detail}`, attempts);
@@ -282,15 +293,7 @@ export async function extractCheckpointDraft(
         throw new AiExtractionError("malformed-output", "The model did not return parseable JSON.", attempts);
       } else {
         const { code, retryable } = classifyFailure(error);
-        lastError = new AiExtractionError(
-          code,
-          code === "rate-limited"
-            ? "The model rate limit was hit."
-            : code === "transient-failure"
-              ? `The model request failed transiently (${error instanceof Error ? error.message : "unknown cause"}).`
-              : `The model request failed (${error instanceof Error ? error.message : "unknown cause"}).`,
-          attempts,
-        );
+        lastError = new AiExtractionError(code, PROVIDER_FAILURE_MESSAGES[code], attempts);
         if (!retryable) throw lastError;
       }
       if (attempts >= MAX_ATTEMPTS) throw lastError;

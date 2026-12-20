@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import {
-  SCHEMA_VERSION, checkpointInputSchema, checkpointSchema, namedCheckSchema, type TestEvidence,
+  SCHEMA_VERSION, checkpointInputSchema, checkpointSchema, gitObjectIdSchema, testEvidenceSchema, namedCheckSchema, type TestEvidence,
 } from "@agentmesh/contracts";
 import type { GitRepository } from "./git.js";
 import { InputError, type CheckDefinition, type LocalStore } from "./store.js";
@@ -84,11 +84,26 @@ function runCheck(root: string, { command, args, timeoutMs }: CheckDefinition) {
   });
 }
 
-export async function captureCheck(repo: GitRepository, store: LocalStore, name: string): Promise<TestEvidence> {
+export async function captureCheck(repo: GitRepository, store: LocalStore, name: string,
+  guard: { expectHead?: string; expectConfig?: string } = {},
+): Promise<TestEvidence> {
   const namedCheck = namedCheckSchema.parse(name);
+  if ((guard.expectHead === undefined) !== (guard.expectConfig === undefined)) {
+    throw new InputError("GUARD_INCOMPLETE: supply both --expect-head and --expect-config.");
+  }
+  if (guard.expectHead !== undefined) {
+    gitObjectIdSchema.parse(guard.expectHead);
+    testEvidenceSchema.shape.checkConfigFingerprint.parse(guard.expectConfig);
+  }
   const definition = (await store.checks()).get(namedCheck);
-  if (!definition) throw new InputError("Unknown named check. Configure it in local .agentmesh/checks.json.");
+  // Observe HEAD after all asynchronous configuration reads, immediately before the guarded run.
   const start = await repo.snapshot();
+  if (guard.expectHead !== undefined) {
+    if (start.checkout.head !== guard.expectHead) throw new InputError("TEST_COMMIT_CHANGED");
+    if (start.checkout.worktreeState !== "clean") throw new InputError("CHECKOUT_DIRTY");
+    if (!definition || checkFingerprint(definition) !== guard.expectConfig) throw new InputError("CHECK_CONFIG_CHANGED");
+  }
+  if (!definition) throw new InputError("Unknown named check. Configure it in local .agentmesh/checks.json.");
   const { outcome, output } = await runCheck(repo.root, definition);
   let endCheckout: TestEvidence["endCheckout"];
   try {

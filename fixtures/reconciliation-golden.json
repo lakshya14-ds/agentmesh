@@ -1,0 +1,65 @@
+{
+  "commits": {
+    "base": "f9776ec2dfe3069afa89d3a5d7b42624f9330e17",
+    "a": "bcddfa9b126fd934bc691ced529101ff35db31a6",
+    "b": "56cf17e187e5d9efc75df981454ec1dfbdb11cf3",
+    "c": "933b35c85cfde49ae4821407d1ca45d45bcbe1fc",
+    "d": "410a35cbdd809269c5ac81d667865ccffd40f787"
+  },
+  "unit": {
+    "namedCheck": "unit",
+    "args": [
+      "--test",
+      "src/seat-policy.test.mjs"
+    ],
+    "exitCodes": {
+      "a": 0,
+      "b": 0,
+      "c": 1,
+      "d": 0
+    }
+  },
+  "reviews": {
+    "beforeIntegration": {
+      "target": "a",
+      "testReasons": {
+        "left": "TEST_PASS_MATCHED",
+        "right": "TARGET_NOT_DESCENDANT"
+      },
+      "checkGroups": 0,
+      "receivingReason": null
+    },
+    "integrated": {
+      "target": "c",
+      "testReasons": {
+        "left": "TEST_COMMIT_CHANGED",
+        "right": "TEST_COMMIT_CHANGED"
+      },
+      "checkGroups": 1,
+      "receivingReason": null
+    },
+    "integratedAfterCheck": {
+      "target": "c",
+      "testReasons": {
+        "left": "TEST_COMMIT_CHANGED",
+        "right": "TEST_COMMIT_CHANGED"
+      },
+      "checkGroups": 1,
+      "receivingReason": "NO_VALID_PASS"
+    },
+    "correctedAfterCheck": {
+      "target": "d",
+      "testReasons": {
+        "left": "TEST_COMMIT_CHANGED",
+        "right": "TEST_COMMIT_CHANGED"
+      },
+      "checkGroups": 1,
+      "receivingReason": "TEST_PASS_MATCHED"
+    }
+  },
+  "retainedReasons": [
+    "FILE_UNCHANGED",
+    "DECLARED_PENDING",
+    "EVIDENCE_MISSING"
+  ]
+}

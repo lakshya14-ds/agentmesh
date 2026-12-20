@@ -1,0 +1,27 @@
+{
+  "command": "node packages/cli/dist/index.js verify <id>",
+  "reps": 15,
+  "includes_startup": true,
+  "hardware": "win32/x64 Intel(R) Core(TM) Ultra 5 125H x18",
+  "os": "win32 10.0.26300",
+  "node": "v24.13.0",
+  "git": "git version 2.50.0.windows.1",
+  "samples_ms": [
+    846.1,
+    883,
+    1121.2,
+    1837.2,
+    2259.7,
+    2328.8,
+    2756.4,
+    1375.9,
+    947.7,
+    971,
+    929.1,
+    1000.6,
+    905.3,
+    931.4,
+    936.9
+  ],
+  "median_ms": 971
+}

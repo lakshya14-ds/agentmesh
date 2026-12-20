@@ -49,3 +49,10 @@ export {
   type ResumePacket,
   type VerifyReport,
 } from "./report.js";
+
+export {
+  MAX_RECONCILIATION_REPORT_BYTES,
+  RECONCILIATION_REPORT_VERSION,
+  reconciliationReportSchema,
+  type ReconciliationReport,
+} from "./reconciliation.js";

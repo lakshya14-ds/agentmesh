@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "checkpointId": "a3fc2a5d-9a75-4f31-a5f1-a876fb25768c",
+  "generatedAt": "2026-12-19T18:52:21.523Z",
+  "task": {
+    "title": "Resume the limit change",
+    "goal": "Finish the limit regression coverage and verify the receiving checkout."
+  },
+  "sourceCheckout": {
+    "head": "e3b585a3fc1096213d47f839a9576d5116b28d85",
+    "worktreeState": "clean"
+  },
+  "targetCheckout": {
+    "head": "e3b585a3fc1096213d47f839a9576d5116b28d85",
+    "worktreeState": "dirty"
+  },
+  "verifierVersion": "0.1.0",
+  "providerMode": "none",
+  "results": [
+    {
+      "claimId": "claim-decision",
+      "kind": "file-unchanged",
+      "text": "The limit decision is recorded in docs/limits.md.",
+      "status": "applicable",
+      "reasonCode": "FILE_UNCHANGED",
+      "supportingEvidenceIds": [
+        "5bb53b01-ef2f-423a-b7a7-15f5e38e6627"
+      ]
+    },
+    {
+      "claimId": "claim-unit-pass",
+      "kind": "test-passed",
+      "text": "Unit tests passed on the source checkout.",
+      "status": "needs-fresh-check",
+      "reasonCode": "CHECKOUT_DIRTY",
+      "supportingEvidenceIds": [
+        "307540ca-e9fb-40da-a0e1-e53d113eb4e7"
+      ],
+      "nextAction": "Use a clean checkout before rerunning the approved named check."
+    },
+    {
+      "claimId": "claim-followup",
+      "kind": "workflow",
+      "text": "Add a regression test for the upper limit.",
+      "status": "historical-pending",
+      "reasonCode": "DECLARED_PENDING",
+      "supportingEvidenceIds": []
+    },
+    {
+      "claimId": "claim-manual",
+      "kind": "assertion",
+      "text": "The happy path was manually validated.",
+      "status": "unverified",
+      "reasonCode": "EVIDENCE_MISSING",
+      "supportingEvidenceIds": [],
+      "nextAction": "Provide a local receipt or recapture the evidence."
+    }
+  ]
+}
