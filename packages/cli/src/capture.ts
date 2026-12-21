@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import {
-  SCHEMA_VERSION, checkpointInputSchema, checkpointSchema, gitObjectIdSchema, testEvidenceSchema, namedCheckSchema, type TestEvidence,
+  CONTRIBUTION_RECEIPT_VERSION, SCHEMA_VERSION, checkpointInputSchema, checkpointSchema,
+  contributionCheckReceiptSchema, contributionSessionSchema, gitObjectIdSchema, namedCheckSchema, testEvidenceSchema,
+  type ContributionCheckReceipt, type ContributionSession, type TestEvidence,
 } from "@agentmesh/contracts";
 import type { GitRepository } from "./git.js";
 import { InputError, type CheckDefinition, type LocalStore } from "./store.js";
@@ -84,8 +86,10 @@ function runCheck(root: string, { command, args, timeoutMs }: CheckDefinition) {
   });
 }
 
+export type CheckGuard = { expectHead?: string; expectConfig?: string };
+
 export async function captureCheck(repo: GitRepository, store: LocalStore, name: string,
-  guard: { expectHead?: string; expectConfig?: string } = {},
+  guard: CheckGuard = {},
 ): Promise<TestEvidence> {
   const namedCheck = namedCheckSchema.parse(name);
   if ((guard.expectHead === undefined) !== (guard.expectConfig === undefined)) {
@@ -120,4 +124,39 @@ export async function captureCheck(repo: GitRepository, store: LocalStore, name:
   };
   await store.saveEvidence(evidence);
   return evidence;
+}
+
+function contributionCheckReceipt(session: ContributionSession, evidence: TestEvidence): ContributionCheckReceipt {
+  const { id, namedCheck, checkConfigFingerprint, startCheckout, endCheckout, outcome, observedAt } = evidence;
+  return contributionCheckReceiptSchema.parse({
+    ...session, receiptId: id, namedCheck, checkConfigFingerprint, startCheckout, endCheckout, outcome, observedAt,
+  });
+}
+
+export async function captureContributionCheck(
+  repo: GitRepository, store: LocalStore, session: ContributionSession, name: string, guard: CheckGuard = {},
+): Promise<ContributionCheckReceipt> {
+  const scope = contributionSessionSchema.parse(session);
+  const evidence = await captureCheck(repo, store, name, guard);
+  await store.saveContributionCheckBinding({
+    ...scope, schemaVersion: CONTRIBUTION_RECEIPT_VERSION, receiptId: evidence.id,
+  });
+  return contributionCheckReceipt(scope, evidence);
+}
+
+export async function readContributionCheckReceipt(
+  store: LocalStore, session: ContributionSession, receiptId: string,
+): Promise<ContributionCheckReceipt> {
+  const scope = contributionSessionSchema.parse(session);
+  const binding = await store.readContributionCheckBinding(receiptId);
+  if (binding === "missing") throw new InputError("CHECK_SESSION_UNBOUND: this receipt has no task-session binding.");
+  if (binding === "unsupported") throw new InputError("CHECK_BINDING_INVALID: the local binding is malformed.");
+  if (binding.taskId !== scope.taskId || binding.sessionId !== scope.sessionId) {
+    throw new InputError("CHECK_SESSION_MISMATCH: this receipt belongs to another task session.");
+  }
+  const evidence = await store.readEvidence(receiptId);
+  if (typeof evidence === "string" || evidence.kind !== "test-run") {
+    throw new InputError("CHECK_EVIDENCE_UNAVAILABLE: the binding needs an observed local named-check receipt.");
+  }
+  return contributionCheckReceipt(scope, evidence);
 }

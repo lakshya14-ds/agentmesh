@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { CLAIM_STATUS_LABELS, type ClaimStatus, type VerifyReport, type ReconciliationReport } from "@agentmesh/contracts";
+import {
+  CLAIM_STATUS_LABELS,
+  type ClaimStatus,
+  type ContributionReceipt,
+  type ReconciliationReport,
+  type VerifyReport,
+} from "@agentmesh/contracts";
 import {
   CLAIM_STATUS_ORDER,
   filterClaims,
@@ -9,17 +15,20 @@ import {
   loadBundledSample,
   readReportFile,
   type ClaimFilter,
+  type LoadedReport,
   type ReportLoadError,
   type ReportOrigin,
 } from "./report-loader";
 import { CheckoutCard } from "./components/CheckoutCard";
 import { ClaimDetail } from "./components/ClaimDetail";
+import { ContributionReceiptView } from "./components/ContributionReceiptView";
 import { AlertIcon, SampleIcon, UploadIcon } from "./components/Icons";
 import { STATUS_STYLES, StatusBadge } from "./components/StatusBadge";
 
 import { ReconciliationView } from "./components/ReconciliationView";
 
 type ViewerState =
+  | { status: "contribution"; report: ContributionReceipt; origin: ReportOrigin }
   | { status: "reconciled"; report: ReconciliationReport; origin: ReportOrigin }
   | { status: "idle" }
   | { status: "loading"; fileName: string }
@@ -74,11 +83,19 @@ export function App() {
   }
 
   function applyLoadedResult(
-    nextReport: VerifyReport | ReconciliationReport,
+    nextReport: LoadedReport,
     origin: ReportOrigin,
     announcement: string,
   ) {
-    setViewerState("kind" in nextReport ? { status: "reconciled", report: nextReport, origin } : { status: "loaded", report: nextReport, origin });
+    if ("kind" in nextReport) {
+      if (nextReport.kind === "contribution-receipt") {
+        setViewerState({ status: "contribution", report: nextReport, origin });
+      } else {
+        setViewerState({ status: "reconciled", report: nextReport, origin });
+      }
+    } else {
+      setViewerState({ status: "loaded", report: nextReport, origin });
+    }
     setActiveFilter("all");
     setSelectedClaimId(null);
     setAlertAnnouncement("");
@@ -123,11 +140,13 @@ export function App() {
     if (requestId !== selectionSeqRef.current) return;
 
     if (result.ok) {
-      applyLoadedResult(
-        result.report,
-        result.origin,
-        "kind" in result.report ? `Imported reconciliation report ${file.name}.` : `Imported ${file.name} with ${result.report.results.length} claim results.`,
-      );
+      const announcement =
+        "kind" in result.report
+          ? result.report.kind === "contribution-receipt"
+            ? `Imported contribution receipt ${file.name} with ${result.report.records.length} records.`
+            : `Imported reconciliation report ${file.name}.`
+          : `Imported ${file.name} with ${result.report.results.length} claim results.`;
+      applyLoadedResult(result.report, result.origin, announcement);
     } else if (!result.ok) {
       applyErrorResult(result.error);
     }
@@ -206,7 +225,7 @@ export function App() {
               </span>
             </div>
             <p className="mt-0.5 text-xs text-white/75">
-              Local verification and reconciliation reports · max 2 MB · no network requests
+              Local verification, reconciliation, and contribution receipts · max 2 MB · no network requests
             </p>
           </div>
 
@@ -264,7 +283,7 @@ export function App() {
               Files stay in browser memory and are validated against the shared v1 contract.
             </p>
             <p className="mt-2 text-xs text-text-muted">
-              Note: Markdown resume packets are separate handoff artifacts. Import verification or reconciliation JSON from the CLI.
+              Note: Markdown resume packets are separate handoff artifacts. Import verification, reconciliation, or contribution receipt JSON from the CLI.
             </p>
 
             <div className="mt-5 flex flex-wrap gap-2.5">
@@ -375,6 +394,29 @@ export function App() {
           </section>
         )}
 
+        {viewerState.status === "contribution" && (
+          <div className="space-y-4">
+            {viewerState.origin.kind === "file" && (
+              <div
+                role="note"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-2 text-xs text-text-secondary"
+              >
+                <p className="min-w-0 wrap-anywhere">
+                  Imported local file:{" "}
+                  <span className="font-mono font-semibold text-ink">
+                    {viewerState.origin.fileName}
+                  </span>
+                </p>
+                <span className="text-[11px] text-text-muted">Kept in browser memory</span>
+              </div>
+            )}
+            <ContributionReceiptView
+              key={`${viewerState.origin.kind === "file" ? viewerState.origin.fileName : viewerState.origin.label}:${viewerState.report.sessionId}:${viewerState.report.exportedAt}`}
+              receipt={viewerState.report}
+              onAnnounce={setPoliteAnnouncement}
+            />
+          </div>
+        )}
         {viewerState.status === "reconciled" && <ReconciliationView report={viewerState.report} />}
         {viewerState.status === "loaded" && statusCounts && (
           <div className="space-y-4">

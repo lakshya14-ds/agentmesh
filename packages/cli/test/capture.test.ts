@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { createLimitFixture } from "../../../fixtures/limit-demo.js";
-import { captureCheck, captureCheckpoint, checkFingerprint } from "../src/capture.js";
+import {
+  captureCheck, captureCheckpoint, captureContributionCheck, checkFingerprint, readContributionCheckReceipt,
+} from "../src/capture.js";
 import { gitInspectionEnvironment } from "../src/git-environment.js";
 import { GitRepository } from "../src/git.js";
 import { LocalStore } from "../src/store.js";
@@ -87,6 +89,63 @@ test("refuses a guarded check when HEAD moves while its definition loads", async
   await expect(readFile(join(root, ".agentmesh", "started"))).rejects.toMatchObject({ code: "ENOENT" });
   expect(await readdir(join(root, ".agentmesh", "logs"))).toEqual([]);
   expect(await readdir(join(root, ".agentmesh", "evidence"))).toEqual([]);
+});
+
+test("binds the exact emitted runner receipt and rejects another session's identical pass", { timeout: 20_000 }, async () => {
+  const { repo, store, config } = await setup();
+  await store.init();
+  await writeFile(config, JSON.stringify({
+    schemaVersion: 1, checks: { unit: { command: "node", args: ["--test", "src/limit.test.mjs"] } },
+  }));
+  const a = { taskId: "AM25-demo", sessionId: "aaaaaaaa-0000-4000-8000-000000000001" };
+  const b = { ...a, sessionId: "bbbbbbbb-0000-4000-8000-000000000001" };
+  const [first, second] = await Promise.all([
+    captureContributionCheck(repo, store, a, "unit"),
+    captureContributionCheck(repo, store, b, "unit"),
+  ]);
+  expect(first.receiptId).not.toBe(second.receiptId);
+  expect(first.outcome).toEqual({ status: "passed", exitCode: 0 });
+  expect(second).toMatchObject({
+    namedCheck: first.namedCheck, startCheckout: first.startCheckout, endCheckout: first.endCheckout,
+    checkConfigFingerprint: first.checkConfigFingerprint, outcome: first.outcome,
+  });
+  expect(await store.readEvidence(first.receiptId)).toMatchObject({ id: first.receiptId, kind: "test-run" });
+  expect(await readContributionCheckReceipt(store, a, first.receiptId)).toEqual(first);
+  expect(await readContributionCheckReceipt(store, b, second.receiptId)).toEqual(second);
+  await expect(readContributionCheckReceipt(store, b, first.receiptId)).rejects.toThrow("CHECK_SESSION_MISMATCH");
+  await expect(readContributionCheckReceipt(store, { ...a, taskId: "other-task" }, first.receiptId))
+    .rejects.toThrow("CHECK_SESSION_MISMATCH");
+
+  const ordinary = await captureCheck(repo, store, "unit");
+  expect(ordinary.outcome).toEqual(first.outcome);
+  expect(await store.readEvidence(ordinary.id)).toEqual(ordinary);
+  await expect(readContributionCheckReceipt(store, a, ordinary.id)).rejects.toThrow("CHECK_SESSION_UNBOUND");
+
+  await expect(captureContributionCheck(repo, store, a, "unit", {
+    expectHead: "a".repeat(40), expectConfig: first.checkConfigFingerprint,
+  })).rejects.toThrow("TEST_COMMIT_CHANGED");
+  expect((await store.listEvidenceIds(10)).ids).toHaveLength(3);
+});
+
+test("retains bound failure history and requires matching local stored evidence", { timeout: 20_000 }, async () => {
+  const { repo, store, root, config } = await setup();
+  await store.init();
+  await writeFile(config, JSON.stringify({
+    schemaVersion: 1, checks: { unit: { command: "node", args: ["-e", "process.exit(7)"] } },
+  }));
+  const session = { taskId: "AM25-demo", sessionId: "aaaaaaaa-0000-4000-8000-000000000001" };
+  const receipt = await captureContributionCheck(repo, store, session, "unit");
+  expect(receipt.outcome).toEqual({ status: "failed", exitCode: 7 });
+  expect(await readContributionCheckReceipt(store, session, receipt.receiptId)).toEqual(receipt);
+
+  const evidencePath = join(root, ".agentmesh", "evidence", `${receipt.receiptId}.json`);
+  const other = await captureCheck(repo, store, "unit");
+  await writeFile(evidencePath, JSON.stringify(other));
+  await expect(readContributionCheckReceipt(store, session, receipt.receiptId)).rejects.toThrow("CHECK_EVIDENCE_UNAVAILABLE");
+
+  const bindingPath = join(root, ".agentmesh", "contribution-check-bindings", `${receipt.receiptId}.json`);
+  await writeFile(bindingPath, JSON.stringify({ ...session, schemaVersion: 1, receiptId: other.id }));
+  await expect(readContributionCheckReceipt(store, session, receipt.receiptId)).rejects.toThrow("CHECK_BINDING_INVALID");
 });
 
 test("rejects symlink state directories", async () => {

@@ -3,8 +3,8 @@ import { lstat, mkdir, open, link, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import {
-  CLI_DEFAULTS, SCHEMA_VERSION, checkpointSchema, evidenceSchema, namedCheckSchema, recordIdSchema,
-  type Checkpoint, type Evidence,
+  CLI_DEFAULTS, SCHEMA_VERSION, checkpointSchema, contributionCheckBindingSchema, evidenceSchema,
+  namedCheckSchema, recordIdSchema, type Checkpoint, type ContributionCheckBinding, type Evidence,
 } from "@agentmesh/contracts";
 
 export class InputError extends Error {}
@@ -157,6 +157,29 @@ export class LocalStore {
     try {
       const result = evidenceSchema.safeParse(await readJson(path));
       return result.success && result.data.id === id ? result.data : "unsupported";
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) return "missing";
+      if (error instanceof InputError) return "unsupported";
+      throw error;
+    }
+  }
+
+  async saveContributionCheckBinding(binding: ContributionCheckBinding) {
+    const value = contributionCheckBindingSchema.parse(binding);
+    await this.#checkMetadata();
+    const directory = join(this.#root, "contribution-check-bindings");
+    await ensureDirectory(directory, true);
+    await publish(join(directory, `${value.receiptId}.json`), json(value));
+  }
+
+  async readContributionCheckBinding(receiptId: string): Promise<ContributionCheckBinding | "missing" | "unsupported"> {
+    recordIdSchema.parse(receiptId);
+    await this.#checkMetadata();
+    const directory = join(this.#root, "contribution-check-bindings");
+    try {
+      await ensureDirectory(directory);
+      const result = contributionCheckBindingSchema.safeParse(await readJson(join(directory, `${receiptId}.json`)));
+      return result.success && result.data.receiptId === receiptId ? result.data : "unsupported";
     } catch (error) {
       if (hasCode(error, "ENOENT")) return "missing";
       if (error instanceof InputError) return "unsupported";

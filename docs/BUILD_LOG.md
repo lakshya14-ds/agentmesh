@@ -281,3 +281,11 @@ AM-21 added strict reconciliation import alongside legacy verify reports, with s
 AM-22 compared two compiled verify reports with one reconciliation report on the same C checkout and evidence. The baseline presented two recommendations and reconciliation presented one group. Both arms invoked one distinct check once, observed failure, left six of eight source rows open and incorrectly resolved zero. See [results and reproduction](AM22_RESULTS.md).
 
 An isolated verification repository captured the candidate based on `0557888` at `a726b509247e9722e31fc622b2f52693688cc3a8`. A fresh local clone of that snapshot passed `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (146/146 in 17 files), `pnpm build`, `pnpm smoke`, `pnpm test:regression`, `pnpm demo:replay`, and `pnpm demo:reconcile` on Windows with Node 24.24.0 and pnpm 11.25.0. The clone finished clean. The replay observed two receiving invocations and zero stale-guard invocations. The working branch remains uncommitted. Ubuntu execution and signed-out source access are open. The maintainer deferred the video.
+
+## AM-25 readiness check
+
+The default branch `am-06-gemini-extraction` points to PR #1 merge commit `3f149345244ced96fb0e909f39f04341030478f4`. Its [post-merge CI](https://github.com/lakshya14-ds/agentmesh/actions/runs/50738169822) passed on Ubuntu and Windows. The merged tree contains the named-check runner, reconciliation contract and linked-worktree fixture. The [six-feature execution plan](AGENTMESH_POST_AM14_EXECUTION_PLAN.md) is the supplied maintainer document.
+
+GitHub reports private visibility and only the owner in the collaborator listing. Signed-out requests to the repository and README pinned at the merge commit both returned HTTP 404. External review still requires an access grant. Development can proceed locally. Video remains deferred.
+
+Start AM-25 with Muse Code and Codex agreeing on the versioned contribution receipt and one golden JSON sample. Distinguish declared tool identity and review actions from Git-observed edits and named-run evidence. Exercise Unknown attribution, dirty or stale evidence, and repeat saves. Antigravity can consume the agreed sample in the viewer. Keep AM-26 and AM-27 dependent on that contract; agree on the shared AM-28 scratch runner before AM-29 and AM-30. AM-31 integrates all six.

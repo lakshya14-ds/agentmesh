@@ -8,6 +8,7 @@ export {
   recordIdSchema,
   repoPathSchema,
   reportCheckoutSchema,
+  textSchema,
   worktreeStateSchema,
   type Checkout,
   type ReportCheckout,
@@ -18,6 +19,7 @@ export {
   checkpointSchema,
   claimKindSchema,
   claimSchema,
+  taskSchema,
   workflowStateSchema,
   type Checkpoint,
   type CheckpointInput,
@@ -56,3 +58,22 @@ export {
   reconciliationReportSchema,
   type ReconciliationReport,
 } from "./reconciliation.js";
+
+export {
+  CONTRIBUTION_RECEIPT_VERSION,
+  MAX_CONTRIBUTION_RECEIPT_BYTES,
+  contributionSessionSchema,
+  contributionEditObservationSchema,
+  contributionReviewActionSchema,
+  contributionRecordSchema,
+  contributionCheckBindingSchema,
+  contributionCheckReceiptSchema,
+  contributionReceiptSchema,
+  type ContributionSession,
+  type ContributionEditObservation,
+  type ContributionReviewAction,
+  type ContributionRecord,
+  type ContributionCheckBinding,
+  type ContributionCheckReceipt,
+  type ContributionReceipt,
+} from "./contribution.js";

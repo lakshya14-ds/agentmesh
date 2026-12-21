@@ -2,17 +2,38 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_REPORT_BYTES,
+  describeContributionRangeReason,
   describeReasonCode,
   filterClaims,
   formatUtcTimestamp,
+  getContributionUnknowns,
   getStatusCounts,
+  joinContributionChecks,
   loadBundledSample,
+  matchVerifierReport,
   parseReportJson,
   readReportFile,
 } from "../src/report-loader.js";
+import type { ContributionReceipt, ReconciliationReport, VerifyReport } from "@agentmesh/contracts";
 
 function readFixtureRaw(name: string): string {
   const path = new URL(`../../../packages/contracts/fixtures/v1/${name}.json`, import.meta.url);
+  return readFileSync(path, "utf8");
+}
+
+function readContributionFixtureRaw(): string {
+  const path = new URL(
+    "../../../packages/contracts/fixtures/contribution/v1/receipt.valid.json",
+    import.meta.url,
+  );
+  return readFileSync(path, "utf8");
+}
+
+function readReconciliationFixtureRaw(): string {
+  const path = new URL(
+    "../../../packages/contracts/fixtures/reconciliation/v1/report.valid.json",
+    import.meta.url,
+  );
   return readFileSync(path, "utf8");
 }
 
@@ -222,5 +243,216 @@ describe("report-loader", () => {
         targetCheckout: { head: "e3b585a3fc1096213d47f839a9576d5116b28d85", worktreeState: "dirty" },
       }),
     ).toContain("local uncommitted changes");
+  });
+
+  it("loads and validates all three formats: verify, reconciliation, and contribution receipt", () => {
+    const verify = parseReportJson(readFixtureRaw("report.valid"), {
+      kind: "file",
+      fileName: "verify.json",
+      sizeBytes: 1000,
+    });
+    expect(verify.ok).toBe(true);
+    if (verify.ok) expect("kind" in verify.report).toBe(false);
+
+    const recon = parseReportJson(readReconciliationFixtureRaw(), {
+      kind: "file",
+      fileName: "reconcile.json",
+      sizeBytes: 1200,
+    });
+    expect(recon.ok).toBe(true);
+    if (recon.ok) expect("kind" in recon.report && recon.report.kind).toBe("reconciliation-report");
+
+    const receipt = parseReportJson(readContributionFixtureRaw(), {
+      kind: "file",
+      fileName: "receipt.valid.json",
+      sizeBytes: 1500,
+    });
+    expect(receipt.ok).toBe(true);
+    if (!receipt.ok || !("kind" in receipt.report) || receipt.report.kind !== "contribution-receipt") {
+      throw new Error("Expected a contribution receipt");
+    }
+    const joined = joinContributionChecks(receipt.report);
+    const checkRecord = receipt.report.records.find((record) => record.role === "check-run");
+    expect(checkRecord).toBeDefined();
+    if (checkRecord && checkRecord.role === "check-run") {
+      expect(joined.get(checkRecord.receiptId)?.namedCheck).toBe("unit");
+      expect(joined.get(checkRecord.receiptId)?.outcome).toEqual({ status: "passed", exitCode: 0 });
+    }
+  });
+
+  it("enforces the exact 2 MB size boundary on contribution receipts", async () => {
+    const base = readContributionFixtureRaw();
+    const exact = base + " ".repeat(MAX_REPORT_BYTES - new TextEncoder().encode(base).byteLength);
+    expect(new TextEncoder().encode(exact).byteLength).toBe(MAX_REPORT_BYTES);
+    expect((await readReportFile(makeFile(exact, "exact-receipt.json"))).ok).toBe(true);
+
+    const over = exact + " ";
+    const overResult = parseReportJson(over, {
+      kind: "file",
+      fileName: "over-receipt.json",
+      sizeBytes: over.length,
+    });
+    expect(overResult.ok).toBe(false);
+    if (!overResult.ok) expect(overResult.error.kind).toBe("oversized");
+  });
+
+  it("rejects invalid contribution references, unsupported version, unknown fields, and unattested declared edits", () => {
+    const base = JSON.parse(readContributionFixtureRaw()) as ContributionReceipt;
+    const cases: Array<{ name: string; value: unknown; expectedKind: string; expectedPath: string }> = [
+      {
+        name: "dangling receiptId",
+        value: {
+          ...base,
+          records: base.records.map((r) =>
+            r.role === "check-run" ? { ...r, receiptId: "missing-receipt-id" } : r,
+          ),
+        },
+        expectedKind: "invalid-schema",
+        expectedPath: "records[2].receiptId",
+      },
+      {
+        name: "unreferenced checkReceipt",
+        value: {
+          ...base,
+          records: base.records.filter((r) => r.role !== "check-run"),
+        },
+        expectedKind: "invalid-schema",
+        expectedPath: "checkReceipts",
+      },
+      {
+        name: "mismatched sessionId in checkReceipt",
+        value: {
+          ...base,
+          checkReceipts: base.checkReceipts.map((c) => ({
+            ...c,
+            sessionId: "bbbbbbbb-0000-4000-8000-000000000002",
+          })),
+        },
+        expectedKind: "invalid-schema",
+        expectedPath: "checkReceipts[0]",
+      },
+      {
+        name: "duplicate checkpointIds",
+        value: { ...base, checkpointIds: ["ckpt-1", "ckpt-1"] },
+        expectedKind: "invalid-schema",
+        expectedPath: "checkpointIds",
+      },
+      {
+        name: "schemaVersion 2",
+        value: { ...base, schemaVersion: 2 },
+        expectedKind: "unsupported-version",
+        expectedPath: "schemaVersion",
+      },
+      {
+        name: "missing task",
+        value: { ...base, task: undefined },
+        expectedKind: "missing-field",
+        expectedPath: "task",
+      },
+      {
+        name: "unknown verifierVerdict field",
+        value: { ...base, verifierVerdict: "applicable" },
+        expectedKind: "invalid-schema",
+        expectedPath: "(root)",
+      },
+      {
+        name: "declared attribution without single-writer attestation",
+        value: {
+          ...base,
+          records: base.records.map((r) =>
+            r.role === "implement" ? { ...r, singleWriterDeclared: false } : r,
+          ),
+        },
+        expectedKind: "invalid-schema",
+        expectedPath: "records[0].attribution",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const result = parseReportJson(JSON.stringify(testCase.value), {
+        kind: "file",
+        fileName: `${testCase.name}.json`,
+        sizeBytes: 1000,
+      });
+      expect(result.ok, testCase.name).toBe(false);
+      if (result.ok) continue;
+      expect(result.error.kind, testCase.name).toBe(testCase.expectedKind);
+      expect(
+        result.error.issues.some((issue) => issue.path === testCase.expectedPath),
+        `${testCase.name}: expected path ${testCase.expectedPath} in ${JSON.stringify(result.error.issues)}`,
+      ).toBe(true);
+    }
+  });
+
+  it("surfaces Unknown fields and reasons honestly and matches existing verifier reports by receiptId", () => {
+    const receipt = JSON.parse(readContributionFixtureRaw()) as ContributionReceipt;
+
+    // Standalone receipt: applicability is Unknown, review boundary noted.
+    const standaloneUnknowns = getContributionUnknowns(receipt, null);
+    expect(standaloneUnknowns.some((item) => item.field === "current applicability")).toBe(true);
+    expect(standaloneUnknowns.some((item) => item.field === "review scope & worktree state")).toBe(true);
+
+    // Mixed author / null commit count / spawn-error / unknown endCheckout.
+    const degraded: ContributionReceipt = {
+      ...receipt,
+      records: [
+        {
+          ...(receipt.records[0] as Extract<ContributionReceipt["records"][number], { role: "implement" }>),
+          singleWriterDeclared: false,
+          attribution: "Unknown",
+          gitObservation: {
+            checkout: { head: null, worktreeState: "unknown" },
+            commitCount: null,
+            changedPaths: [],
+            reason: "RANGE_UNAVAILABLE",
+          },
+        },
+        receipt.records[2]!,
+      ],
+      checkReceipts: [
+        {
+          ...receipt.checkReceipts[0]!,
+          outcome: { status: "spawn-error", exitCode: null },
+          endCheckout: { head: null, worktreeState: "unknown" },
+        },
+      ],
+    };
+    const degradedUnknowns = getContributionUnknowns(degraded, null);
+    expect(degradedUnknowns.some((item) => item.field === "attribution" && item.reason.includes("RANGE_UNAVAILABLE"))).toBe(true);
+    expect(degradedUnknowns.some((item) => item.field === "gitObservation.commitCount")).toBe(true);
+    expect(degradedUnknowns.some((item) => item.field === "gitObservation.checkout.head")).toBe(true);
+    expect(degradedUnknowns.some((item) => item.field === "gitObservation.changedPaths")).toBe(true);
+    expect(degradedUnknowns.some((item) => item.field === "outcome" && item.reason.includes("spawn-error"))).toBe(true);
+    expect(degradedUnknowns.some((item) => item.field === "endCheckout")).toBe(true);
+
+    // Match against a VerifyReport citing the receiptId.
+    const verifyReport = JSON.parse(readFixtureRaw("report.valid")) as VerifyReport;
+    const receiptId = receipt.checkReceipts[0]!.receiptId;
+    verifyReport.checkpointId = receipt.checkpointIds[0]!;
+    verifyReport.results[1]!.supportingEvidenceIds = [receiptId];
+    const verifyMatch = matchVerifierReport(receipt, verifyReport, {
+      kind: "file",
+      fileName: "verify.json",
+      sizeBytes: 500,
+    });
+    expect(verifyMatch.linkedCheckpointIds).toEqual(["ckpt-fixture-01"]);
+    expect(verifyMatch.byReceiptId.get(receiptId)?.claims[0]?.reasonCode).toBe("TEST_COMMIT_CHANGED");
+    expect(getContributionUnknowns(receipt, verifyMatch).some((u) => u.field === "current applicability")).toBe(false);
+
+    // Match against a ReconciliationReport receivingAttempt.
+    const reconReport = JSON.parse(readReconciliationFixtureRaw()) as ReconciliationReport;
+    reconReport.sources.left.checkpointId = receipt.checkpointIds[0]!;
+    reconReport.checkGroups[0]!.members[0]!.checkpointId = receipt.checkpointIds[0]!;
+    if (reconReport.receivingAttempt && "receipt" in reconReport.receivingAttempt) {
+      reconReport.receivingAttempt.receipt.id = receiptId;
+    }
+    const reconMatch = matchVerifierReport(receipt, reconReport, {
+      kind: "file",
+      fileName: "reconcile.json",
+      sizeBytes: 500,
+    });
+    expect(reconMatch.byReceiptId.get(receiptId)?.attempt?.reasonCode).toBe("TEST_PASS_MATCHED");
+
+    expect(describeContributionRangeReason("RANGE_MIXED_AUTHORS")).toContain("Multiple distinct Git author identities");
   });
 });
