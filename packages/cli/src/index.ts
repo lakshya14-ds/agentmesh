@@ -9,6 +9,8 @@ import { resolveCheckpointRoute, runAiCheckpoint } from "./ai-checkpoint.js";
 import { captureCheck, captureCheckpoint } from "./capture.js";
 import { registerContributionCommands } from "./contribution-commands.js";
 import { contributionHandlers } from "./contribution.js";
+import { registerReviewDeltaCommands } from "./review-delta-commands.js";
+import { reviewDeltaHandlers } from "./review-delta.js";
 import { reconcile, type ReconcileOptions } from "./reconcile.js";
 import { runResume } from "./resume.js";
 import { GitRepository } from "./git.js";
@@ -104,6 +106,7 @@ program.command("verify <id>").description("Verify a handoff against the receivi
   });
 
 registerContributionCommands(program, openWorkspace, contributionHandlers);
+registerReviewDeltaCommands(program, openWorkspace, reviewDeltaHandlers);
 
 try {
   await program.parseAsync();
