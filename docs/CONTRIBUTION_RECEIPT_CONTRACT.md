@@ -25,7 +25,7 @@ The export contains no log reference, command definition or executable arguments
 
 ## Shared CLI surface
 
-These signatures become operator entry points once the feature handlers are wired. There is no post-hoc receipt-linking command.
+Run the following commands through the compiled CLI after building the workspace. Start in an initialized checkout with an ignored `.agentmesh/` directory and a trusted named check definition.
 
 ```text
 agentmesh contribution begin --task <id> --title <title> --goal <goal>

@@ -98,6 +98,10 @@ test("records a happy-path session and exports validated JSON plus readable Mark
   expect(markdown).toContain(REVIEWER);
   expect(markdown).toContain("Attribution: fixture-implementer (declared");
   expect(markdown).toContain(receipt.receiptId);
+  expect(markdown).toContain(commitA);
+  expect(markdown).toContain(commitB);
+  expect(markdown).toContain("Git observation (RANGE_CONFIRMED): src/limit.mjs");
+  expect(markdown).toContain("Current applicability: Unknown");
   const raw = `${await readFile(out, "utf8")}\n${markdown}`;
   expect(raw).not.toContain(root);
   expect(raw).not.toContain("localLogRef");
@@ -176,8 +180,10 @@ test("keeps the recorded pass as history with a stale verdict after the checkout
 
   const { mdOut } = await exportTo(workspace, task, temp, "stale");
   const markdown = await readFile(mdOut, "utf8");
-  expect(markdown).toContain("Stale at export");
+  expect(markdown).toContain("Current applicability: Unknown");
+  expect(markdown).toContain("passed (historical;");
   expect(markdown).toContain(receipt.receiptId);
+  expect(markdown).toContain(commitB);
 
   const { report } = await verifyCheckpoint(repo, store, checkpoint.id);
   expect(report.results).toMatchObject([{ claimId: "unit-pass", status: "needs-fresh-check", reasonCode: "TEST_COMMIT_CHANGED" }]);
@@ -241,4 +247,10 @@ test("rejects review pins, unknown tasks, and overwrites", { timeout: 30_000 }, 
   expect(out).toContain(" ");
   await expect(contributionHandlers.exportReceipt(workspace, { task: "AM25-guards", out, mdOut }))
     .rejects.toThrow(/EEXIST/);
+  const newJson = join(temp, "new receipt.json");
+  const priorMarkdown = await readFile(mdOut, "utf8");
+  await expect(contributionHandlers.exportReceipt(workspace, { task: "AM25-guards", out: newJson, mdOut }))
+    .rejects.toThrow(/EEXIST/);
+  await expect(readFile(newJson, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readFile(mdOut, "utf8")).toBe(priorMarkdown);
 });

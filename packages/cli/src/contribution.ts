@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { link, mkdir, open, readdir, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, open, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import {
+  CLI_DEFAULTS,
   CONTRIBUTION_RECEIPT_VERSION,
   MAX_CONTRIBUTION_RECEIPT_BYTES,
-  contributionCheckReceiptSchema,
   contributionReceiptSchema,
   contributionRecordSchema,
   contributionReviewActionSchema,
@@ -13,7 +13,11 @@ import {
   gitObjectIdSchema,
   recordIdSchema,
   repoPathSchema,
+  taskSchema,
+  textSchema,
   type ContributionCheckReceipt,
+  type ContributionEditObservation,
+  type ContributionReceipt,
   type ContributionRecord,
   type ContributionSession,
 } from "@agentmesh/contracts";
@@ -27,12 +31,6 @@ type Workspace = { repo: GitRepository; store: LocalStore };
 const SESSION_DIRECTORY = "contribution-sessions";
 const RECORDS_DIRECTORY = "contribution-records";
 
-// Mirrors the text/task shapes in contracts shared.ts and checkpoint.ts, which
-// the package index does not re-export. Kept local so the shared contract
-// stays untouched.
-const textSchema = z.string().min(1).refine((value) => value.trim().length > 0, "Expected non-blank text");
-const taskSchema = z.strictObject({ title: textSchema, goal: textSchema });
-
 const sessionFileSchema = contributionSessionSchema.extend({
   task: taskSchema,
   createdAt: z.iso.datetime(),
@@ -41,7 +39,7 @@ const sessionFileSchema = contributionSessionSchema.extend({
 type SessionFile = z.infer<typeof sessionFileSchema>;
 
 function stateDirectory(root: string): string {
-  return join(root, ".agentmesh");
+  return join(root, CLI_DEFAULTS.stateDirectory);
 }
 
 async function publishNewFile(path: string, data: string): Promise<void> {
@@ -54,12 +52,7 @@ async function publishNewFile(path: string, data: string): Promise<void> {
     } finally {
       await file.close();
     }
-    try {
-      await link(temp, path);
-    } catch (error) {
-      if (!hasCode(error, "EEXIST")) throw error;
-      throw new InputError("A record with this ID already exists.");
-    }
+    await link(temp, path);
   } finally {
     await unlink(temp).catch(() => undefined);
   }
@@ -92,13 +85,9 @@ async function readSession(repo: GitRepository, taskId: string): Promise<Session
 
 async function appendRecord(repo: GitRepository, session: ContributionSession, record: ContributionRecord): Promise<void> {
   contributionRecordSchema.parse(record);
-  if (record.role === "implement" || record.role === "review" || record.role === "check-run") {
-    const directory = join(stateDirectory(repo.root), RECORDS_DIRECTORY, session.taskId);
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    await publishNewFile(join(directory, `${record.id}.json`), jsonBytes(record, MAX_CONTRIBUTION_RECEIPT_BYTES, "Contribution record"));
-    return;
-  }
-  throw new InputError("Unknown contribution role.");
+  const directory = join(stateDirectory(repo.root), RECORDS_DIRECTORY, session.taskId);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await publishNewFile(join(directory, `${record.id}.json`), jsonBytes(record, MAX_CONTRIBUTION_RECEIPT_BYTES, "Contribution record"));
 }
 
 async function readRecords(repo: GitRepository, session: ContributionSession): Promise<ContributionRecord[]> {
@@ -132,95 +121,68 @@ function requireRole(role: string, expected: "implement" | "review" | "check-run
   if (role !== expected) throw new InputError(`This command records the ${expected} role, not ${role || "an empty role"}.`);
 }
 
-const UNKNOWN_REASONS: Record<string, string> = {
+const UNKNOWN_REASONS: Record<ContributionEditObservation["reason"], string> = {
+  RANGE_CONFIRMED: "the operator did not declare a single writer",
   RANGE_UNAVAILABLE: "the Git range could not be read",
   RANGE_NOT_LINEAR: "the range is not a linear descendant path",
   RANGE_MIXED_AUTHORS: "the range mixes Git author metadata",
   RANGE_EMPTY: "the range holds no edits",
-  CHECKOUT_CHANGED: "the checkout moved during inspection",
+  CHECKOUT_CHANGED: "the selected or observed checkout differs from the declared HEAD",
   CHECKOUT_DIRTY: "the checkout is dirty",
   PATH_SCOPE_MISMATCH: "the declared paths do not match the observed changes",
 };
 
-function shortHead(head: string | null): string {
-  return head === null ? "unknown" : head.slice(0, 8);
-}
-
-function renderMarkdown(
-  taskId: string,
-  task: { title: string; goal: string },
-  sessionId: string,
-  exportedAt: string,
-  records: ContributionRecord[],
-  receipts: ContributionCheckReceipt[],
-  checkpointIds: string[],
-  currentHead: string | null,
-  currentState: string,
-): string {
-  const byId = new Map(receipts.map((receipt) => [receipt.receiptId, receipt]));
+function renderMarkdown(receipt: ContributionReceipt): string {
+  const { taskId, task, sessionId, exportedAt, records, checkReceipts, checkpointIds } = receipt;
+  const byId = new Map(checkReceipts.map((check) => [check.receiptId, check]));
   const lines = [
     `# Contribution receipt - ${taskId}`,
-    ``,
+    "",
     `Task: ${task.title} - ${task.goal}`,
-    `Session: ${sessionId} (local; fixture labels below are automated declarations, not observed agents)`,
+    `Session: ${sessionId}`,
     `Exported: ${exportedAt}`,
-    `Current checkout at export: ${shortHead(currentHead)} (${currentState}; meaning on any other checkout comes from verify/reconcile)`,
-    ``,
-    `## Implement`,
+    "",
+    "Tool labels and roles are operator declarations.",
+    "",
+    "## Implement",
   ];
   const edits = records.filter((record) => record.role === "implement");
-  if (!edits.length) lines.push(`No implement records.`);
+  if (!edits.length) lines.push("No implement records.");
   for (const record of edits) {
-    if (record.role !== "implement") continue;
+    const git = record.gitObservation;
     lines.push(
-      `- ${record.tool} edited ${record.repoPaths.length} path(s) ${shortHead(record.baseHead)} -> ${shortHead(record.head)}: ${record.repoPaths.join(", ") || "(no paths declared)"}`,
+      `- ${record.tool} declared an edit from ${record.baseHead} to ${record.head}.`,
+      `  Declared paths: ${record.repoPaths.join(", ") || "none"}.`,
+      `  Git observation (${git.reason}): ${git.changedPaths.join(", ") || "no paths observed"}.`,
+      `  Observed checkout: ${git.checkout.head ?? "Unknown"} (${git.checkout.worktreeState}); commit count: ${git.commitCount ?? "Unknown"}.`,
+      record.attribution === "declared"
+        ? `  Attribution: ${record.tool} (declared by operator with a single-writer attestation and a Git-confirmed range).`
+        : `  Attribution: Unknown (${UNKNOWN_REASONS[git.reason]}).`,
     );
-    if (record.attribution === "declared") {
-      lines.push(`  Attribution: ${record.tool} (declared by operator, Git-confirmed clean single-writer range).`);
-    } else {
-      const reason = UNKNOWN_REASONS[record.gitObservation.reason] ?? record.gitObservation.reason;
-      const extra = record.singleWriterDeclared ? "" : "; the operator did not declare a single writer";
-      lines.push(`  Attribution: Unknown — ${reason}${extra}.`);
-      if (record.gitObservation.changedPaths.length) {
-        lines.push(`  Observed changes kept: ${record.gitObservation.changedPaths.join(", ")} (${record.gitObservation.commitCount ?? 0} commit(s)).`);
-      }
-    }
   }
-  lines.push(``, `## Review`);
+  lines.push("", "## Review");
   const reviews = records.filter((record) => record.role === "review");
-  if (!reviews.length) lines.push(`No review records.`);
+  if (!reviews.length) lines.push("No review records.");
   for (const record of reviews) {
-    if (record.role !== "review") continue;
-    lines.push(`- ${record.tool} ${record.reviewAction} at ${shortHead(record.atHead)} (declared action at a pinned checkout; no code proof).`);
+    lines.push(`- ${record.tool} declared "${record.reviewAction}" at pinned checkout ${record.atHead}.`);
   }
-  lines.push(``, `## Checks`);
+  lines.push("", "## Check runs");
   const checks = records.filter((record) => record.role === "check-run");
-  if (!checks.length) lines.push(`No check records.`);
+  if (!checks.length) lines.push("No check records.");
   for (const record of checks) {
-    if (record.role !== "check-run") continue;
-    const receipt = byId.get(record.receiptId);
-    if (!receipt) {
-      lines.push(`- ${record.tool}: receipt ${record.receiptId} is unlinked (binding broken; see export error).`);
-      continue;
-    }
-    const stale = receipt.startCheckout.head !== currentHead || receipt.endCheckout.head !== currentHead;
+    const check = byId.get(record.receiptId);
+    if (!check) throw new InputError(`CHECK_RECEIPT_UNEXPORTABLE ${record.receiptId}`);
     lines.push(
-      `- ${record.tool} ran ${receipt.namedCheck}: ${receipt.outcome.status} (receipt ${receipt.receiptId}) at ${shortHead(receipt.startCheckout.head)}.`,
-    );
-    lines.push(
-      stale
-        ? `  Stale at export: the checkout moved to ${shortHead(currentHead)} — keep the recorded outcome as history and rerun on the receiving checkout, then confirm with verify.`
-        : `  Matches the export-time checkout; confirm current applicability with verify/reconcile.`,
+      `- ${record.tool} / ${check.namedCheck}: ${check.outcome.status} (historical; receipt ${check.receiptId}).`,
+      `  Start: ${check.startCheckout.head} (${check.startCheckout.worktreeState}). End: ${check.endCheckout.head ?? "Unknown"} (${check.endCheckout.worktreeState}).`,
     );
   }
-  lines.push(``, `## Checkpoints`);
-  if (!checkpointIds.length) lines.push(`No linked checkpoints.`);
+  if (checks.length) {
+    lines.push("", "Current applicability: Unknown in this standalone receipt. Use a matching verify or reconcile report for the receiving checkout.");
+  }
+  lines.push("", "## Checkpoints");
+  if (!checkpointIds.length) lines.push("No linked checkpoints.");
   for (const id of checkpointIds) lines.push(`- ${id}`);
-  lines.push(
-    ``,
-    `Note: tool labels are operator declarations. A Git author name alone never identifies the tool.`,
-    `What each receipt establishes on a checkout is decided by the existing verifier, not by this file.`,
-  );
   return `${lines.join("\n")}\n`;
 }
 
@@ -231,13 +193,6 @@ export const contributionHandlers: ContributionHandlers = {
     const directory = join(stateDirectory(repo.root), SESSION_DIRECTORY);
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const path = join(directory, `${options.task}.json`);
-    try {
-      await readJson(path);
-      throw new InputError("CONTRIBUTION_SESSION_EXISTS: this task already has a local session.");
-    } catch (error) {
-      if (error instanceof InputError && /CONTRIBUTION_SESSION_EXISTS/.test(error.message)) throw error;
-      if (!hasCode(error, "ENOENT")) throw error;
-    }
     const session: SessionFile = {
       taskId: options.task,
       sessionId: randomUUID(),
@@ -245,7 +200,12 @@ export const contributionHandlers: ContributionHandlers = {
       createdAt: new Date().toISOString(),
     };
     sessionFileSchema.parse(session);
-    await publishNewFile(path, jsonBytes(session, MAX_CONTRIBUTION_RECEIPT_BYTES, "Contribution session"));
+    try {
+      await publishNewFile(path, jsonBytes(session, MAX_CONTRIBUTION_RECEIPT_BYTES, "Contribution session"));
+    } catch (error) {
+      if (!hasCode(error, "EEXIST")) throw error;
+      throw new InputError("CONTRIBUTION_SESSION_EXISTS: this task already has a local session.");
+    }
     return session.sessionId;
   },
 
@@ -301,7 +261,7 @@ export const contributionHandlers: ContributionHandlers = {
 
   async runCheck({ repo, store }: Workspace, options): Promise<ContributionCheckReceipt> {
     requireRole(options.role, "check-run");
-    textSchema.parse(options.tool);
+    const tool = textSchema.parse(options.tool);
     const session = await readSession(repo, options.task);
     const guard: CheckGuard = {};
     if (options.expectHead !== undefined) guard.expectHead = options.expectHead;
@@ -310,7 +270,7 @@ export const contributionHandlers: ContributionHandlers = {
     const record: ContributionRecord = contributionRecordSchema.parse({
       id: randomUUID(),
       role: "check-run",
-      tool: textSchema.parse(options.tool),
+      tool,
       declaredBy: "operator",
       recordedAt: new Date().toISOString(),
       receiptId: receipt.receiptId,
@@ -333,12 +293,10 @@ export const contributionHandlers: ContributionHandlers = {
         throw new InputError(`CHECK_RECEIPT_UNEXPORTABLE ${record.receiptId}: ${reason}`);
       }
     }
-    contributionCheckReceiptSchema.array().parse(receipts);
     const checkpointIds = [...new Set((options.checkpoint ?? []).map((id) => recordIdSchema.parse(id)))];
     for (const id of checkpointIds) {
       await store.readCheckpoint(id);
     }
-    const current = await repo.snapshot().catch(() => null);
     const receipt = contributionReceiptSchema.parse({
       taskId: session.taskId,
       sessionId: session.sessionId,
@@ -350,18 +308,13 @@ export const contributionHandlers: ContributionHandlers = {
       checkpointIds,
       exportedAt: new Date().toISOString(),
     });
-    const markdown = renderMarkdown(
-      session.taskId,
-      session.task,
-      session.sessionId,
-      receipt.exportedAt,
-      records,
-      receipts,
-      checkpointIds,
-      current?.checkout.head ?? null,
-      current?.checkout.worktreeState ?? "unknown",
-    );
-    await writeFile(options.out, jsonBytes(receipt, MAX_CONTRIBUTION_RECEIPT_BYTES, "Contribution receipt"), { flag: "wx", mode: 0o600 });
-    await writeFile(options.mdOut, markdown, { flag: "wx", mode: 0o600 });
+    const markdown = renderMarkdown(receipt);
+    await publishNewFile(options.out, jsonBytes(receipt, MAX_CONTRIBUTION_RECEIPT_BYTES, "Contribution receipt"));
+    try {
+      await publishNewFile(options.mdOut, markdown);
+    } catch (error) {
+      await unlink(options.out);
+      throw error;
+    }
   },
 };
