@@ -413,3 +413,18 @@ The Windows replay passed all 16 receipt scenarios. The first replay expected an
 - `pnpm demo:replay` returned the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving runs and zero stale-guard invocations.
 - `node scripts/replay-dependency-receipt.mjs` preserved four direct dependency changes across two manifests and the partial receipt with three verified rows, one unverifiable rationale and exit 3. Its source-state guard passed.
 - Hosted CI, Ubuntu, live providers and the POSIX child-signal fixture were outside the Windows run. Reports and raw logs remain local.
+
+## AM-28 · Same-Test Replay local acceptance
+
+The maintainer approved `6b90fae1f1c3045bc36857a9f8c44bdce5a65207`. It was merged locally as `f53d10c43eb5dfcda130587a30da2124889c98c0` on `codex/am28-local-merge` in a separate integration worktree based on `a0f3c093db6cb79d9e1129119f2422e5cc075dea`. Git confirmed that the merge tree matched the approved candidate. The candidate, AM-27 integration and original default checkouts were preserved.
+
+On the merged build, `node scripts/replay-same-test.mjs` passed all 16 Windows receipt scenarios. The fresh fixture used base `6fc5355ce6acc4069bd00fc7ab18762314aa38be`, head `139d0ba0fa1ba244bfe0e26427d253976566153c`, and the pinned test artifact from `8626bb0c7fc5944097fe2c85c7f3d271a0b135dc`. The selected assertion failed on base and passed on head with matching artifact digests before and after both runs. Pass-to-pass and fail-to-fail retained both observations. Unrelated and setup failures, unavailable inputs, timeout and scratch mutation stayed inconclusive. The replay verified scratch cleanup and preserved source HEAD, refs, status, index bytes, files and stored evidence.
+
+Final checks ran on Windows using Node 24.24.0 and pnpm 11.25.0 through Corepack. The frozen install reused all 264 dependencies from the local store.
+
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, and Git diff checks passed.
+- `pnpm exec vitest run packages/contracts/test/same-test-replay.test.ts packages/cli/test/disposable-git.test.ts packages/cli/test/capture.test.ts packages/cli/test/git.test.ts packages/cli/test/dependency-receipt.test.ts` passed 28/28 across five files. `pnpm test` passed 204/204 across 27 files.
+- `pnpm smoke` passed five checks. `pnpm test:regression` passed three scenarios. `pnpm demo:replay` reproduced four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving invocations and zero stale-guard invocations.
+- `node scripts/replay-dependency-receipt.mjs` reproduced four changes across two manifests, the lockfile-only result and the partial receipt with exit 3, three verified rows and one unverifiable rationale. Its source-state guard passed.
+
+AM-28 local acceptance is complete. Ubuntu, hosted CI, live-provider checks and the POSIX-only child-signal fixture were outside this Windows run.
