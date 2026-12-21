@@ -387,3 +387,29 @@ The fresh `node scripts/replay-dependency-receipt.mjs` run on the merged tree us
 - `pnpm smoke` passed five checks and `pnpm test:regression` passed three scenarios.
 - `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving check invocations and zero stale-guard invocations.
 - Hosted CI, Ubuntu and live provider checks were outside this local acceptance run.
+
+## AM-28 · Same-Test Replay local candidate
+
+Based on the exact hosted PR #2 merge `a0f3c093db6cb79d9e1129119f2422e5cc075dea`. The local Git tree matched the approved AM-27 integration tip `948883e9566ab00680b99f2aa2d2b9c5bf090973`. The candidate is on `codex/am28-same-test-replay` and awaits maintainer review.
+
+[Same-Test Replay](SAME_TEST_REPLAY.md) compares a selected committed Node test at two pinned revisions using a fixed named-check definition. The reusable `@agentmesh/cli/disposable-git` lifecycle provides independent detached checkouts, bounded Git operations and an explicit cleanup result. The AM-28 comparison receipt records each side and is separate from ordinary test evidence.
+
+The compiled `node scripts/replay-same-test.mjs` run created a disposable Windows source checkout with spaces in its path. The base was `e42063441a482a5878e9fbc57ffed3e3a3d2e06f`, the head was `ffd690798f9fc2cae974faa18914cae35dbf5114`, and the selected test artifact came from `f9375076d7da39019effb5173dd2fda13aec042e`. Both endpoint files initially differed from the selected CRLF blob. The receipt confirmed matching artifact digests before and after both runs. The source HEAD, branch, refs, worktree status, index bytes, check configuration, files and local evidence remained identical.
+
+| Windows scenario | Observed result |
+|---|---|
+| Selected assertion at both revisions | Base recorded `ASSERTION_FAILED` and head recorded `TEST_PASSED` for `clamps seats to six`. Comparison returned `expected-fail-to-pass`. |
+| Both passed or both failed | The replay returned `pass-to-pass` and `fail-to-fail`, with both process outcomes and failure identities retained. |
+| Unrelated assertion, import error or assertion-shaped generic error | Comparisons remained `inconclusive` with the head pass preserved. |
+| Missing or skipped test, nested observations and early exit with TAP-like stdout | The reports preserved the appropriate unavailable or unsupported observation. They did not classify an expected failure. |
+| Timeout, scratch artifact mutation and missing endpoint | The affected side recorded `TEST_TIMEOUT`, `SNAPSHOT_CHANGED` or `COMMIT_UNAVAILABLE`, respectively. The available head observation remained visible. |
+| Unavailable artifact and unsupported invocation | Missing artifact path or commit and unsupported named commands returned explicit inconclusive receipts. |
+| Cleanup and output | Both scratch directories were removed whenever created. A focused test verified that cleanup reports failure and preserves a replacement directory. Existing outputs and Git and AgentMesh state paths were protected. |
+
+The Windows replay passed all 16 receipt scenarios. The first replay expected an early exit to be categorized as missing reporter evidence. Node reported it as a structured execution failure, and the updated assertion checked that outcome and the inconclusive verdict.
+
+- Node 24.24.0 and pnpm 11.25.0 through Corepack were verified with `pnpm exec node --version`. Frozen install, lint, typecheck, build, smoke (5/5), CLI regressions (3/3), and Git diff checks passed.
+- Focused Vitest across the AM-28 contracts, disposable Git runner, ordinary capture, Git adapter, and dependency receipt tests passed 28/28 in five files. The representative receipt was replaced with the verified replay export and its contract tests passed again (2/2). The full suite passed 204/204 in 27 files.
+- `pnpm demo:replay` returned the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving runs and zero stale-guard invocations.
+- `node scripts/replay-dependency-receipt.mjs` preserved four direct dependency changes across two manifests and the partial receipt with three verified rows, one unverifiable rationale and exit 3. Its source-state guard passed.
+- Hosted CI, Ubuntu, live providers and the POSIX child-signal fixture were outside the Windows run. Reports and raw logs remain local.

@@ -79,6 +79,16 @@ export {
 } from "./contribution.js";
 
 export {
+  SAME_TEST_REPLAY_VERSION,
+  MAX_SAME_TEST_REPLAY_BYTES,
+  classifySameTestReplay,
+  replayTestIdSchema,
+  sameTestReplaySchema,
+  type ReplaySide,
+  type SameTestReplay,
+} from "./same-test-replay.js";
+
+export {
   REVIEW_DELTA_VERSION,
   MAX_REVIEW_DELTA_REPORT_BYTES,
   reviewDeltaPathsSchema,

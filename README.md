@@ -40,6 +40,7 @@
 | [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | Five days, owners, prerequisites, task IDs and acceptance gates |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | Required test cases, CI and benchmark method |
 | [docs/DEPENDENCY_RECEIPTS.md](docs/DEPENDENCY_RECEIPTS.md) | Committed dependency comparisons, rationale format, and Windows replay |
+| [docs/SAME_TEST_REPLAY.md](docs/SAME_TEST_REPLAY.md) | Pinned test comparison, disposable runner, and Windows replay |
 | [docs/DEMO_SUBMISSION.md](docs/DEMO_SUBMISSION.md) | Fixture, 3-minute script, Devpost and release checklist |
 | [docs/AM14_DEMO.md](docs/AM14_DEMO.md) | Demo rehearsal, pitch, architecture, and voiceover |
 | [docs/AM01_AM14_AUDIT.md](docs/AM01_AM14_AUDIT.md) | Acceptance evidence, audit fixes, and remaining release gates |
