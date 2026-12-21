@@ -77,3 +77,15 @@ export {
   type ContributionCheckReceipt,
   type ContributionReceipt,
 } from "./contribution.js";
+
+export {
+  REVIEW_DELTA_VERSION,
+  MAX_REVIEW_DELTA_REPORT_BYTES,
+  reviewDeltaPathsSchema,
+  reviewMarkerSchema,
+  reviewDeltaAncestrySchema,
+  reviewDeltaReportSchema,
+  type ReviewMarker,
+  type ReviewDeltaReport,
+  type ReviewDeltaPathResult,
+} from "./review-delta.js";

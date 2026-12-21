@@ -117,6 +117,11 @@ function scopeOf(session: SessionFile): ContributionSession {
   return contributionSessionSchema.parse({ taskId: session.taskId, sessionId: session.sessionId });
 }
 
+/** Resolve the existing AM-25 task binding without creating or updating a session. */
+export async function readContributionSession(repo: GitRepository, taskId: string): Promise<ContributionSession> {
+  return scopeOf(await readSession(repo, taskId));
+}
+
 function requireRole(role: string, expected: "implement" | "review" | "check-run"): void {
   if (role !== expected) throw new InputError(`This command records the ${expected} role, not ${role || "an empty role"}.`);
 }

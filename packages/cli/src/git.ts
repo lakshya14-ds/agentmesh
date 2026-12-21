@@ -67,6 +67,15 @@ function removeLineEnd(output: string): string {
   return output.replace(/\r?\n$/, "");
 }
 
+function parsePathNames(output: string): string[] {
+  if (!output) return [];
+  if (!output.endsWith("\0")) throw new GitInspectionError("Incomplete Git path output");
+  return output.slice(0, -1).split("\0").map((name) => {
+    if (!repoPathSchema.safeParse(name).success) throw new GitInspectionError("Git returned an unsupported repository path");
+    return name;
+  });
+}
+
 function parseStatus(output: string): GitChange[] {
   if (!output) return [];
   if (!output.endsWith("\0")) throw new GitInspectionError("Incomplete Git status output");
@@ -220,11 +229,7 @@ export class GitRepository {
           "diff-tree", "-r", "--no-commit-id", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
           "--name-only", "-z", parent, commit, "--",
         ]);
-        if (names && !names.endsWith("\0")) return observation;
-        for (const name of names ? names.slice(0, -1).split("\0") : []) {
-          if (!repoPathSchema.safeParse(name).success) return observation;
-          changed.add(name);
-        }
+        for (const name of parsePathNames(names)) changed.add(name);
       }
       observation.changedPaths = [...changed].sort();
       const end = await this.#readCheckout();
@@ -244,6 +249,17 @@ export class GitRepository {
       if (error instanceof GitInspectionError) return observation;
       throw error;
     }
+  }
+
+  /** List paths present only at the receiving endpoint, including rename destinations. */
+  async inspectNewPaths(base: string, target: string): Promise<string[]> {
+    gitObjectIdSchema.parse(base);
+    gitObjectIdSchema.parse(target);
+    const names = await requireGit(this.root, [
+      "diff-tree", "-r", "--no-commit-id", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
+      "--diff-filter=A", "--name-only", "-z", `${base}^{commit}`, `${target}^{commit}`, "--",
+    ]);
+    return parsePathNames(names).sort();
   }
 
   async compare(sourceHead: string, targetHead: string): Promise<Ancestry> {
