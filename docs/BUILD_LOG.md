@@ -375,3 +375,15 @@ On Windows with Node 24.24.0 and pnpm 11.25.0, the compiled replay initially rep
 - `pnpm exec vitest run packages/contracts/test/dependency-receipt.test.ts packages/core/test/dependency-delta.test.ts packages/cli/test/dependency-receipt.test.ts` passed 13/13. `pnpm test` passed 198/198 across 25 files.
 - `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm smoke` (5/5), `pnpm test:regression` (3/3), and Git diff checks passed.
 - Hosted CI, Ubuntu, live providers, and the standalone Day 2 and reconciliation demos were outside this follow-up run. The merge is pending maintainer approval.
+
+## AM-27 · Dependency Receipts local acceptance · Dec 21, 2026 (IST)
+
+The maintainer approved `9bba0951761082ac418cca71a06866e68730150d`. It was merged locally as `b4e6ab8a938d54ac5073facd9644918dae24483c` on `codex/am27-local-merge` in a separate integration worktree. The first parent is the approved AM-26 base `fe42b75195630dcb60bddf0645d80d9cf2f25770` and the second parent is the approved candidate. Git verified that the merge tree matches the candidate tree exactly. Both source branch tips were preserved.
+
+The fresh `node scripts/replay-dependency-receipt.mjs` run on the merged tree used task `AM27-workspaces` in a Windows repository with spaces in its path. Comparing fixture commits `92b0af0f49536362030351e71a3b4905c826ab5c` and `be9de206e8b93dc5f3c14fea3e576a2c8b8cfdd0` produced four dependency changes across two manifests. The partial comparison against `9210ff27e640436c773a101a629730c4e6a1e612` exited 3, preserved three verified sibling rows, and returned one unverifiable rationale with `MANIFEST_UNAVAILABLE`. Stdout matched the file export. The replay also passed lockfile-only, dirty-checkout, missing-source and overwrite checks, and preserved HEAD, status, index bytes and local evidence. The reports remain in the disposable fixture.
+
+- Windows used Git 2.50.0.windows.1 and Node 24.24.0. Corepack ran pnpm 11.25.0 with the pinned runtime, confirmed by `pnpm exec node --version`.
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and Git diff checks passed. `pnpm test` passed 198/198 across 25 files.
+- `pnpm smoke` passed five checks and `pnpm test:regression` passed three scenarios.
+- `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving check invocations and zero stale-guard invocations.
+- Hosted CI, Ubuntu and live provider checks were outside this local acceptance run.
