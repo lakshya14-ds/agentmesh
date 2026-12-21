@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { TextDecoder, promisify } from "node:util";
-import { CLI_DEFAULTS, checkoutSchema, gitObjectIdSchema, repoPathSchema, type Checkout } from "@agentmesh/contracts";
+import {
+  CLI_DEFAULTS, checkoutSchema, gitObjectIdSchema, repoPathSchema, type Checkout, type ContributionEditObservation,
+} from "@agentmesh/contracts";
 import { gitInspectionEnvironment } from "./git-environment.js";
 
 const runFile = promisify(execFile);
@@ -171,6 +173,77 @@ export class GitRepository {
       throw new GitInspectionError("Git checkout changed during snapshot");
     }
     return { checkout: start.checkout, changes, dirtyPaths, files };
+  }
+
+  async inspectContributionRange(
+    base: string, tip: string, repoPaths: readonly string[],
+  ): Promise<ContributionEditObservation> {
+    const baseHead = gitObjectIdSchema.parse(base);
+    const head = gitObjectIdSchema.parse(tip);
+    const scope = new Set(repoPaths.map((path) => repoPathSchema.parse(path)));
+    const observation: ContributionEditObservation = {
+      checkout: { head: null, worktreeState: "unknown" },
+      commitCount: null, changedPaths: [], reason: "RANGE_UNAVAILABLE",
+    };
+    try {
+      const start = await this.#readCheckout();
+      observation.checkout = start.checkout;
+      const ancestry = await this.compare(baseHead, head);
+      if (ancestry === "same") return { ...observation, commitCount: 0, reason: "RANGE_EMPTY" };
+      if (ancestry === "target-not-descendant") return { ...observation, reason: "RANGE_NOT_LINEAR" };
+      if (ancestry !== "descendant") return observation;
+
+      const log = await requireGit(this.root, [
+        "log", "--topo-order", "--no-color", "--no-notes", "--no-show-signature",
+        "-z", "--format=%H%x00%P%x00%an%x00%ae", `${baseHead}..${head}`, "--",
+      ]);
+      const fields = log.slice(0, -1).split("\0");
+      if (!log.endsWith("\0") || fields.length % 4 !== 0) return observation;
+      observation.commitCount = fields.length / 4;
+      const commits: Array<{ commit: string; parent: string }> = [];
+      const authors = new Set<string>();
+      let expected = head;
+      for (let index = 0; index < fields.length; index += 4) {
+        const [commit, parent, author, email] = fields.slice(index, index + 4);
+        if (commit !== expected || !parent || !gitObjectIdSchema.safeParse(parent).success) {
+          return { ...observation, reason: "RANGE_NOT_LINEAR" };
+        }
+        commits.push({ commit, parent });
+        authors.add(JSON.stringify([author, email]));
+        expected = parent;
+      }
+      if (expected !== baseHead) return observation;
+
+      const changed = new Set<string>();
+      for (const { commit, parent } of commits) {
+        const names = await requireGit(this.root, [
+          "diff-tree", "-r", "--no-commit-id", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
+          "--name-only", "-z", parent, commit, "--",
+        ]);
+        if (names && !names.endsWith("\0")) return observation;
+        for (const name of names ? names.slice(0, -1).split("\0") : []) {
+          if (!repoPathSchema.safeParse(name).success) return observation;
+          changed.add(name);
+        }
+      }
+      observation.changedPaths = [...changed].sort();
+      const end = await this.#readCheckout();
+      observation.checkout = end.checkout;
+      if (start.checkout.head !== head || end.checkout.head !== head ||
+          start.checkout.branch !== end.checkout.branch || start.status !== end.status) {
+        return { ...observation, reason: "CHECKOUT_CHANGED" };
+      }
+      if (end.checkout.worktreeState !== "clean") return { ...observation, reason: "CHECKOUT_DIRTY" };
+      if (authors.size !== 1) return { ...observation, reason: "RANGE_MIXED_AUTHORS" };
+      if (changed.size === 0) return { ...observation, reason: "RANGE_EMPTY" };
+      if (scope.size !== changed.size || [...changed].some((path) => !scope.has(path))) {
+        return { ...observation, reason: "PATH_SCOPE_MISMATCH" };
+      }
+      return { ...observation, reason: "RANGE_CONFIRMED" };
+    } catch (error) {
+      if (error instanceof GitInspectionError) return observation;
+      throw error;
+    }
   }
 
   async compare(sourceHead: string, targetHead: string): Promise<Ancestry> {

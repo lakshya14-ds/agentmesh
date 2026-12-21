@@ -101,6 +101,49 @@ test("reports staged, unstaged, renamed and untracked paths without writing to t
   expect(await readFile(join(root, ".git", "index"))).toEqual(indexBefore);
 });
 
+test("confirms exact committed edit scope and preserves unknown Git observations", { timeout: 20_000 }, async () => {
+  const { root, repo, commitA, commitB } = await setup();
+  const path = "src/limit.mjs";
+  const indexPath = join(root, ".git", "index");
+  const index = await readFile(indexPath);
+  expect(await repo.inspectContributionRange(commitA, commitB, [path])).toMatchObject({
+    reason: "RANGE_CONFIRMED", changedPaths: [path], commitCount: 1, checkout: { head: commitB, worktreeState: "clean" },
+  });
+  expect(await repo.inspectContributionRange(commitA, commitB, [])).toMatchObject({
+    reason: "PATH_SCOPE_MISMATCH", changedPaths: [path],
+  });
+  expect(await repo.inspectContributionRange("f".repeat(40), commitB, [path])).toMatchObject({ reason: "RANGE_UNAVAILABLE" });
+  await expect(repo.inspectContributionRange(commitA, "--all", [path])).rejects.toThrow();
+  expect(await readFile(indexPath)).toEqual(index);
+  expect(await git(root, "status", "--porcelain")).toBe("");
+
+  await writeFile(join(root, "unrelated.txt"), "dirty");
+  expect(await repo.inspectContributionRange(commitA, commitB, [path])).toMatchObject({
+    reason: "CHECKOUT_DIRTY", changedPaths: [path], checkout: { worktreeState: "dirty" },
+  });
+});
+
+test("finds paths added and reverted within a range and detects mixed author metadata", { timeout: 20_000 }, async () => {
+  const { root, repo, commitA, commitB } = await setup();
+  async function commit(author: string) {
+    await git(root, "-c", `user.name=${author}`, "-c", "user.email=test@agentmesh.invalid",
+      "commit", "--no-verify", "--no-gpg-sign", "-m", "Scoped edit");
+  }
+  const transient = "docs/extra file.txt";
+  await writeFile(join(root, transient), "out of scope");
+  await git(root, "add", "--", transient);
+  await commit("Scoped fixture");
+  await git(root, "rm", "--", transient);
+  await commit("Scoped fixture");
+  const head = await git(root, "rev-parse", "HEAD");
+  expect(await repo.inspectContributionRange(commitB, head, [])).toMatchObject({
+    reason: "PATH_SCOPE_MISMATCH", changedPaths: [transient], commitCount: 2,
+  });
+  expect(await repo.inspectContributionRange(commitA, head, [transient, "src/limit.mjs"])).toMatchObject({
+    reason: "RANGE_MIXED_AUTHORS",
+  });
+});
+
 test("rejects directories outside a checkout and repositories without a HEAD", async () => {
   workDir = await mkdtemp(join(tmpdir(), "agentmesh no head "));
   await expect(GitRepository.open(workDir)).rejects.toBeInstanceOf(GitInspectionError);
