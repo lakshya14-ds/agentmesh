@@ -312,3 +312,30 @@ Final local checks passed on Windows with Node 24.24.0, pnpm 11.25.0 through Cor
 - `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving invocations and zero stale-guard invocations.
 
 The acceptance JSON, Markdown and raw run log remain in the local fixture. Hosted CI, Ubuntu and live provider calls were outside this local gate.
+
+## AM-26 · Review Delta local acceptance · Dec 21, 2026 (IST)
+
+Maintainer-approved candidate `49ff21a2a673c8e77ffacee564375dec8a1a89eb` was merged as `b8d7aba2f8dda7b3fa901cb18c70f74c5fa0fe29` on `codex/am26-local-merge`, based on the accepted AM-25 tip `3449757744005aa247bb4a9ceb800495ae8325c1`. The merge preserves shared prerequisite `c777d72aedcec6c6165a8269db043d7eac67e36a` and matches the candidate tree. The original default checkout and its local edits were preserved.
+
+[Review Delta](REVIEW_DELTA.md) adds scoped, task-bound review markers and a read-only comparison command. The candidate review validated all 13 Antigravity handoff reports. After the merge, a fresh compiled CLI replay produced eight validated reports in a disposable Windows checkout with spaces in its path.
+
+The fresh run used task `AM26-codex-independent`, marker `6ab98074-85be-49e1-b099-c9356c20d88d`, and checkpoint `ce165f56-e050-462f-914a-79edc7370796`. The marker reviewed two files at A (`88d3b8f9fe00c2a113cfb3174cdcb0745cfd9d5b`). A real named `unit` run emitted receipt `42bde6e1-40a8-4f41-ae2f-2a66c23f4026`.
+
+| Scenario | Observed result |
+|---|---|
+| Same checkout at A | Both reviewed paths reported `FILE_UNCHANGED`. The separate check verdict was `TEST_PASS_MATCHED`. |
+| Descendant B (`3a7d95afe9c846d6daf1bae7f3b9e7dbcd75155a`) | `docs/limit notes.md` stayed unchanged. `src/limit.mjs` reported `PATH_CHANGED`. `docs/extra context.md` appeared outside the review scope. The same check receipt returned `TEST_COMMIT_CHANGED`. |
+| Dirty path and exact revert | Editing a reviewed file locally produced `PATH_DIRTY`. Restoring the reviewed blob and mode in a descendant commit returned the path to `FILE_UNCHANGED`; the check stayed stale. |
+| Committed rename | The original reviewed path reported `PATH_REMOVED`, and `docs/archived limit notes.md` appeared outside scope. |
+| Divergence, missing source and incomplete history | Previously reviewed paths stayed unverified with `TARGET_NOT_DESCENDANT`, `SOURCE_UNAVAILABLE` or `HISTORY_INCOMPLETE`, respectively. Divergence included files with identical bytes. |
+
+Each comparison preserved HEAD, index bytes, status and stored evidence. The fixture recorded one named-check invocation at A and zero during comparison. The raw logs and reports remain local to the disposable fixture.
+
+Final Windows checks passed on pinned Node 24.24.0 and pnpm 11.25.0 through Corepack.
+
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and `git diff --check`.
+- `pnpm exec vitest run packages/contracts/test/review-delta.test.ts packages/cli/test/review-delta-shared.test.ts packages/cli/test/review-delta.test.ts packages/cli/test/git.test.ts` passed 23/23. `pnpm test` passed 185/185 across 22 files.
+- `pnpm smoke` passed all five checks. `pnpm test:regression` passed all three scenarios.
+- `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving invocations and zero stale-guard invocations.
+
+AM-26 local acceptance is complete. Hosted CI, Ubuntu and live-provider checks were outside this local gate.
