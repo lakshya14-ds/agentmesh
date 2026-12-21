@@ -3,6 +3,8 @@ import {
   type ReasonCode, type ReportCheckout, type TestEvidence,
 } from "@agentmesh/contracts";
 
+import { runIssue } from "./run-issue.js";
+
 export type EvidenceLookup = Evidence | "missing" | "unsupported";
 
 export type VerificationContext = {
@@ -83,12 +85,6 @@ function fileResult(
   return result(claim, changed ? "PATH_CHANGED" : "FILE_UNCHANGED", ids);
 }
 
-function runIssue(item: TestEvidence): ReasonCode | undefined {
-  if (item.outcome.status !== "passed") return "NO_VALID_PASS";
-  if (item.endCheckout.head !== item.startCheckout.head || item.endCheckout.branch !== item.startCheckout.branch ||
-      item.startCheckout.worktreeState !== item.endCheckout.worktreeState) return "SNAPSHOT_CHANGED";
-  if (item.startCheckout.worktreeState !== "clean") return "NO_VALID_PASS";
-}
 
 function testResult(
   claim: Extract<Claim, { kind: "test-passed" }>,
@@ -135,3 +131,5 @@ export function verifyClaims(checkpoint: Checkpoint, ctx: VerificationContext): 
       : testResult(claim, checkpoint.sourceCheckout.head, found, ctx);
   });
 }
+
+export { groupChecks, receivingAttempt } from "./reconcile.js";

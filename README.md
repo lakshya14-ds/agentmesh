@@ -2,28 +2,54 @@
 
 **AgentMesh — Verified Handoffs** is a local tool for developers who switch between AI coding agents mid-task. It checks the evidence behind a handoff against the receiving checkout and gives the next agent a short, actionable resume packet.
 
-**Submission:** ForgeHacks December 2026 · Open Innovation · five build days, Dec 21–25 IST. This is the implementation brief. The application, benchmark results, and integrations are deliverables of the build.
+**Submission:** ForgeHacks December 2026 · Open Innovation · five build days, Dec 21–25 IST.
+
+## Quick reviewer path (no API key required)
+
+1. Build and start the local viewer:
+   ```sh
+   corepack enable
+   pnpm install --frozen-lockfile
+   pnpm build
+   pnpm --filter viewer preview
+   ```
+   Open the printed `http://127.0.0.1` URL in Chrome.
+2. Inspect a report using any of three routes:
+   - **Bundled sample (synthetic):** click **Load bundled sample** in the viewer to inspect [report.valid.json](packages/contracts/fixtures/v1/report.valid.json) without leaving the browser.
+   - **Saved real report (sanitized later-commit example):** click **Import JSON** and choose [P1-report.json](bench/inputs/P1-report.json) (from the [exploratory AM-11 benchmark](bench/AM11_RESULTS.md)).
+   - **Fresh replay on your machine:** run `pnpm demo:replay` from the repository root. The output lists both exports under `artifacts`. Import `report.json` in the viewer and open `RESUME.md` in an editor.
+3. Locate the stale unit-test claim: click **1 Needs Fresh Check** in **Review focus** (or tab to the `TEST_COMMIT_CHANGED` row and press **Enter**). The detail pane explains why the recorded pass belongs to the source commit rather than the receiving commit, displays the receipt ID, and shows the verifier's exact `nextAction` (`Rerun the approved named check on the receiving checkout.`). In [P1-report.json](bench/inputs/P1-report.json), `claim-unit-pass` cites receipt `8eb30109-97d4-4373-91b9-9b37e54d0858`. Press **Escape** or click **Back to results** to return focus to the row.
+
+### Viewer screenshots
+
+![AgentMesh report viewer overview showing the imported P1-report.json header, clean source and receiving checkouts, review focus bar, status filters, and all four claim outcomes: Applicable, Needs Fresh Check, Historical / Pending, and Unverified.](docs/screenshots/viewer-overview.png)
+*Overview of the production viewer with the sanitized later-commit report [P1-report.json](bench/inputs/P1-report.json) imported in browser memory (source `e431472c6ab9` → receiving `e3b585a3fc10`, all four outcomes visible).*
+
+![AgentMesh report viewer detail view for claim-unit-pass showing status Needs Fresh Check, reason TEST_COMMIT_CHANGED, plain-English explanation, source versus receiving checkout comparison, supporting receipt ID 8eb30109-97d4-4373-91b9-9b37e54d0858, and the recommended next action on the receiving checkout.](docs/screenshots/viewer-stale-detail.png)
+*Stale-claim detail view for `claim-unit-pass` from [P1-report.json](bench/inputs/P1-report.json), showing why the source pass does not carry across commits, the receipt token, and the verifier's recommended rerun.*
 
 ## Project files
 
 | File | Read it for |
 |---|---|
-| `AGENTS.md` | Agent behavior, task protocol, merge quality gates |
-| `docs/PRODUCT.md` | Problem statement, user journey, scope and competitive case |
-| `docs/ARCHITECTURE.md` | Stack, code ownership, data flow, user entry points |
-| `docs/VERIFICATION.md` | Schemas, evidence provenance, states and reason codes |
-| `docs/CONTRACTS_V1.md` | Shared wire formats, JSON fixtures, CLI defaults and downstream agent handoff |
-| `docs/BUILD_PLAN.md` | Five days, owners, prerequisites, task IDs and acceptance gates |
-| `docs/AM-06_MUSE_CODE_PROMPT.md` | Ready-to-paste Muse Code handoff for the next task |
-| `docs/TEST_PLAN.md` | Required test cases, CI and benchmark method |
-| `docs/DEMO_SUBMISSION.md` | Fixture, 3-minute script, Devpost and release checklist |
-| `docs/RELEASE_ROADMAP.md` | Failure playbook, release boundaries, and path to real users |
-| `docs/SOURCES.md` | Hackathon rules, competitors and official implementation docs |
-| `skills/agentmesh/SKILL.md` | Portable checkpoint, verify and resume workflow |
+| [AGENTS.md](AGENTS.md) | Agent behavior, task protocol, merge quality gates |
+| [docs/PRODUCT.md](docs/PRODUCT.md) | Problem statement, user journey, scope and competitive case |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Stack, code ownership, data flow, user entry points |
+| [docs/VERIFICATION.md](docs/VERIFICATION.md) | Schemas, evidence provenance, states and reason codes |
+| [docs/CONTRACTS_V1.md](docs/CONTRACTS_V1.md) | Shared wire formats, JSON fixtures, CLI defaults and downstream agent handoff |
+| [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | Five days, owners, prerequisites, task IDs and acceptance gates |
+| [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | Required test cases, CI and benchmark method |
+| [docs/DEMO_SUBMISSION.md](docs/DEMO_SUBMISSION.md) | Fixture, 3-minute script, Devpost and release checklist |
+| [docs/AM14_DEMO.md](docs/AM14_DEMO.md) | Demo rehearsal, pitch, architecture, and voiceover |
+| [docs/AM01_AM14_AUDIT.md](docs/AM01_AM14_AUDIT.md) | Acceptance evidence, audit fixes, and remaining release gates |
+| [docs/RELEASE_ROADMAP.md](docs/RELEASE_ROADMAP.md) | Failure playbook, release boundaries, and path to real users |
+| [docs/SOURCES.md](docs/SOURCES.md) | Hackathon rules, competitors and official implementation docs |
+| [bench/AM11_RESULTS.md](bench/AM11_RESULTS.md) | Exploratory paired benchmark results (n = 3 pairs) |
+| [skills/agentmesh/SKILL.md](skills/agentmesh/SKILL.md) | Portable checkpoint, verify and resume workflow |
 
 ## Develop locally
 
-Use Node from `.node-version` with Corepack enabled. Corepack selects the workspace's pinned pnpm version.
+Use Node from [.node-version](.node-version) with Corepack enabled. Corepack selects the workspace's pinned pnpm version.
 
 ```sh
 corepack enable
@@ -33,20 +59,61 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm smoke
+pnpm test:regression
 ```
 
-The smoke check imports the compiled package, so run it after the build. CI runs the same sequence on Ubuntu and Windows. See [the build log](docs/BUILD_LOG.md) for the starting baseline and pre-event work.
+`smoke` and `test:regression` import the compiled package, so run them after `pnpm build`. If `pnpm` is not shimmed on `PATH`, prefix commands with `corepack` (for example `corepack pnpm --filter viewer preview`). CI runs the same sequence on Ubuntu and Windows. See [the build log](docs/BUILD_LOG.md) for pre-event history and verification records.
 
-## Generate the Git fixture
+## Generate and replay a handoff
 
-Run `pnpm fixture:generate` to create an isolated A/B repository and print its path and full commit IDs. Optionally supply a new destination directory. The fixture leaves B checked out on `main`. A's decision document is unchanged in B, while the limit implementation changed. The fixture's unit check is `node --test src/limit.test.mjs` from the generated repository.
+Run `pnpm fixture:generate` to create an isolated A/B repository and print its path and full commit IDs. Optionally supply a new destination directory. A's decision document (`docs/limits.md`) is unchanged in B, while the limit implementation changed. The fixture's unit check is `node --test src/limit.test.mjs`.
 
-## Replay a captured handoff
+Run `pnpm build`, then `pnpm demo:replay` to create a disposable fixture, capture the real passing `unit` check on A, record the checkpoint on A, and verify on B. It writes `.agentmesh/report.json` and `.agentmesh/RESUME.md` and prints both paths. The exports preserve Git status and index bytes.
 
-Run `pnpm build`, then `pnpm demo:replay`. The replay creates a disposable fixture, captures the actual unit check on A, records the handoff and verifies on B. It prints the checkpoint, check receipt and report. The fixture retains `.agentmesh/muse-notes.md` as a sanitized input for AM-06.
+### Reconcile two handoffs
 
-After building, use `node /absolute/path/to/agentmesh/packages/cli/dist/index.js` from the receiving repository. Keep `.agentmesh/` ignored in that repository. Use `init`, configure the explicit named checks in `.agentmesh/checks.json`, then call `check --name <name>`, `checkpoint --input <path>`, and `verify <id>`. The demo configures `unit` with `{"command":"node","args":["--test","src/limit.test.mjs"]}`. Review local check definitions before running them. Verification writes to stdout by default. `--out <path>` creates a new report file at that path.
+After `pnpm build`, run `pnpm demo:reconcile` for a zero-key replay with two linked source worktrees. It prints the JSON paths for the pre-merge review, integrated review, failed check on C, and passing check on D. The original stale verdicts and pending work stay visible in the final report. For the commands to reconcile your own checkpoints and run a guarded check, see the [reconciliation CLI guide](docs/RECONCILIATION_CONTRACT.md#reconcile-and-refresh-a-check).
+
+Open the local viewer and import the path printed for `beforeIntegration`, `integratedAfterCheck`, `correctedAfterCheck`, or `independentCheck`. Follow a shared check's source links to inspect the original verdicts. The replay also prints a `comparison` file for the two-verifier baseline. See the [AM-22 observations and release gates](docs/AM22_RESULTS.md).
+
+### Export a resume packet (including budget spillover)
+
+When a resume packet exceeds its 8,192-byte Markdown budget, `resume <id>` exits with code `2` and asks for `--report-out` so omitted entries keep a real full-report reference. Run the commands from the receiving fixture repository. Create both output directories before exporting, and replace the two placeholders with the absolute path to the AgentMesh checkout and the checkpoint ID from the replay you want to resume.
+
+**PowerShell**
+
+```powershell
+New-Item -ItemType Directory -Force -Path ".agentmesh/packet folder", ".agentmesh/report folder #1" | Out-Null
+node "<path-to-agentmesh>/packages/cli/dist/index.js" resume "<checkpoint-id>" --out ".agentmesh/packet folder/resume packet.md" --report-out ".agentmesh/report folder #1/overflow report #1.json"
+```
+
+**Bash**
+
+```sh
+mkdir -p ".agentmesh/packet folder" ".agentmesh/report folder #1"
+node "<path-to-agentmesh>/packages/cli/dist/index.js" resume "<checkpoint-id>" \
+  --out ".agentmesh/packet folder/resume packet.md" \
+  --report-out ".agentmesh/report folder #1/overflow report #1.json"
+```
+
+The CLI creates new output files, preserving any files already at those paths. Choose unused filenames for a second export.
+
+When spillover occurs:
+
+1. The CLI writes the validated full v1 JSON report to the `--report-out` path and prints omission counts in the Markdown packet.
+2. The packet ends with an **Open the full JSON report** relative link (spaces and `#` are percent-encoded, e.g. `../report%20folder%20%231/overflow%20report%20%231.json`).
+3. If your Markdown viewer suppresses local relative links, navigate directly to the path you passed to `--report-out`.
+4. From the AgentMesh repository root, start the viewer with `pnpm --filter viewer preview`. Click **Import JSON** and select the generated `.json` file from the receiving fixture repository. The browser reads only the file you select, keeps it in browser memory (max 2 MB), validates it against `@agentmesh/contracts`, and makes no external network requests. Markdown packets are separate handoff artifacts.
+
+## Open the local report viewer
+
+- **Development server:** `pnpm --filter viewer dev`
+- **Production preview (after `pnpm build`):** `pnpm --filter viewer preview`
+
+Both bind to `127.0.0.1` and serve bundled local assets only.
 
 ## Current checkpoint
 
-AM-01 through AM-05 implement the local path from a structured checkpoint to a verified report. The next task is **AM-06**, Gemini extraction of a structured checkpoint draft from approved notes. From the repository root, ask Muse Code to read [the full 19-page build plan](docs/AgentMesh_ForgeHacks_5-Day_Build_Plan.pdf) and [the repository instructions](AGENTS.md) before starting AM-06. For text access, use [the task schedule](docs/BUILD_PLAN.md) and [the architecture guide](docs/ARCHITECTURE.md).
+The existing `v0.1.0-hackathon` tag points to `b43f1c6`. Its zero-key reviewer path exports JSON and Markdown from the same replay. The [AM-01 through AM-14 audit](docs/AM01_AM14_AUDIT.md) records the verification results and the fixes in the working tree.
+
+The [AM-14 demo](docs/AM14_DEMO.md) has been rehearsed locally. Public playback and repository access remain release gates.

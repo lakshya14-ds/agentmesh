@@ -1,25 +1,22 @@
-import { mkdtemp, readFile, rm, writeFile, symlink } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { createLimitFixture } from "../../../fixtures/limit-demo.js";
-import { captureCheck, captureCheckpoint } from "../src/capture.js";
+import { captureCheck, captureCheckpoint, checkFingerprint } from "../src/capture.js";
+import { gitInspectionEnvironment } from "../src/git-environment.js";
 import { GitRepository } from "../src/git.js";
 import { LocalStore } from "../src/store.js";
 
-let temp: string | undefined;
 async function setup() {
-  temp = await mkdtemp(join(tmpdir(), "agentmesh capture "));
+  const temp = await mkdtemp(join(tmpdir(), "agentmesh capture "));
+  onTestFinished(() => rm(temp, { recursive: true, force: true, maxRetries: 3 }));
   const { root } = await createLimitFixture(join(temp, "repo"));
   const repo = await GitRepository.open(root);
   const store = new LocalStore(root);
-  return { root, repo, store, config: join(root, ".agentmesh", "checks.json") };
+  return { temp, root, repo, store, config: join(root, ".agentmesh", "checks.json") };
 }
-
-afterEach(async () => {
-  if (temp) await rm(temp, { recursive: true, force: true });
-  temp = undefined;
-});
 
 test("initializes concurrently and preserves custom checks and existing checkpoint state", async () => {
   const { repo, store, config } = await setup();
@@ -44,7 +41,9 @@ test("initializes concurrently and preserves custom checks and existing checkpoi
   await expect(captureCheckpoint(repo, store, { ...draft, schemaVersion: 2 })).rejects.toThrow();
 });
 
-test("stores passing, failing, interrupted and dirty observations with local logs", async () => {
+// Fixture creation and the snapshots for several real subprocesses can take
+// longer than five seconds on Windows when test files run in parallel.
+test("stores passing, failing, interrupted and dirty observations with local logs", { timeout: 20_000 }, async () => {
   const { root, repo, store, config } = await setup();
   await store.init();
   const checks = {
@@ -72,9 +71,28 @@ test("stores passing, failing, interrupted and dirty observations with local log
   await expect(captureCheck(repo, store, "unconfigured")).rejects.toThrow("Unknown named check");
 });
 
+test("refuses a guarded check when HEAD moves while its definition loads", async () => {
+  const { root, repo, store, config } = await setup();
+  await store.init();
+  const definition = { command: "node", args: ["-e", "require('node:fs').writeFileSync('.agentmesh/started', '')"], timeoutMs: 30000 };
+  await writeFile(config, JSON.stringify({ schemaVersion: 1, checks: { unit: definition } }));
+  const guard = { expectHead: (await repo.snapshot()).checkout.head, expectConfig: checkFingerprint(definition) };
+  const readChecks = store.checks.bind(store);
+  vi.spyOn(store, "checks").mockImplementationOnce(async () => {
+    const definitions = await readChecks();
+    execFileSync("git", ["switch", "--quiet", "--detach", "HEAD^"], { cwd: root, env: gitInspectionEnvironment(root) });
+    return definitions;
+  });
+  await expect(captureCheck(repo, store, "unit", guard)).rejects.toThrow("TEST_COMMIT_CHANGED");
+  await expect(readFile(join(root, ".agentmesh", "started"))).rejects.toMatchObject({ code: "ENOENT" });
+  expect(await readdir(join(root, ".agentmesh", "logs"))).toEqual([]);
+  expect(await readdir(join(root, ".agentmesh", "evidence"))).toEqual([]);
+});
+
 test("rejects symlink state directories", async () => {
-  if (process.platform === "win32") return;
-  const { root, store } = await setup();
-  await symlink(temp!, join(root, ".agentmesh"), "dir");
+  const { root, store, temp } = await setup();
+  const externalState = join(temp, "external-state");
+  await mkdir(externalState);
+  await symlink(externalState, join(root, ".agentmesh"), process.platform === "win32" ? "junction" : "dir");
   await expect(store.init()).rejects.toThrow("regular directories");
 });

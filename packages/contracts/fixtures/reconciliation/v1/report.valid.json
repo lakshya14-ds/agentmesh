@@ -1,0 +1,148 @@
+{
+  "kind": "reconciliation-report",
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-21T05:06:00Z",
+  "verifierVersion": "0.1.0",
+  "targetCheckout": {
+    "head": "410a35cbdd809269c5ac81d667865ccffd40f787",
+    "worktreeState": "clean",
+    "branch": "main"
+  },
+  "inspection": "complete",
+  "sources": {
+    "left": {
+      "checkpointId": "checkpoint-seat-limit",
+      "authoringAgent": "Fixture Agent A",
+      "task": {
+        "title": "Lower the maximum",
+        "goal": "Reduce the seat limit to six."
+      },
+      "sourceCheckout": {
+        "head": "bcddfa9b126fd934bc691ced529101ff35db31a6",
+        "worktreeState": "clean",
+        "branch": "agent-seat-limit"
+      },
+      "ancestry": "descendant",
+      "results": [
+        {
+          "result": {
+            "claimId": "claim-decision",
+            "kind": "file-unchanged",
+            "text": "The seat policy is documented in docs/seats.md.",
+            "status": "applicable",
+            "reasonCode": "FILE_UNCHANGED",
+            "supportingEvidenceIds": [
+              "receipt-seat-policy"
+            ]
+          }
+        },
+        {
+          "result": {
+            "claimId": "claim-unit-pass",
+            "kind": "test-passed",
+            "text": "The unit check passed on the source checkout.",
+            "status": "needs-fresh-check",
+            "reasonCode": "TEST_COMMIT_CHANGED",
+            "supportingEvidenceIds": [
+              "receipt-a"
+            ],
+            "nextAction": "Rerun the approved named check on the receiving checkout."
+          },
+          "namedCheck": "unit"
+        },
+        {
+          "result": {
+            "claimId": "claim-regression",
+            "kind": "workflow",
+            "text": "Add a separate regression for explicit overrides.",
+            "status": "historical-pending",
+            "reasonCode": "DECLARED_PENDING",
+            "supportingEvidenceIds": []
+          }
+        }
+      ]
+    },
+    "right": {
+      "checkpointId": "checkpoint-seat-default",
+      "authoringAgent": "Fixture Agent B",
+      "task": {
+        "title": "Raise the default",
+        "goal": "Raise the default seat count to eight."
+      },
+      "sourceCheckout": {
+        "head": "56cf17e187e5d9efc75df981454ec1dfbdb11cf3",
+        "worktreeState": "clean",
+        "branch": "agent-seat-default"
+      },
+      "ancestry": "descendant",
+      "results": [
+        {
+          "result": {
+            "claimId": "claim-unit-pass",
+            "kind": "test-passed",
+            "text": "The unit check passed on the source checkout.",
+            "status": "needs-fresh-check",
+            "reasonCode": "TEST_COMMIT_CHANGED",
+            "supportingEvidenceIds": [
+              "receipt-b"
+            ],
+            "nextAction": "Rerun the approved named check on the receiving checkout."
+          },
+          "namedCheck": "unit"
+        },
+        {
+          "result": {
+            "claimId": "claim-manual",
+            "kind": "assertion",
+            "text": "The manual UI check passed.",
+            "status": "unverified",
+            "reasonCode": "EVIDENCE_MISSING",
+            "supportingEvidenceIds": [],
+            "nextAction": "Provide a local receipt or recapture the evidence."
+          }
+        }
+      ]
+    }
+  },
+  "checkGroups": [
+    {
+      "namedCheck": "unit",
+      "checkConfigFingerprint": "1111111111111111111111111111111111111111111111111111111111111111",
+      "members": [
+        {
+          "source": "left",
+          "checkpointId": "checkpoint-seat-limit",
+          "claimId": "claim-unit-pass"
+        },
+        {
+          "source": "right",
+          "checkpointId": "checkpoint-seat-default",
+          "claimId": "claim-unit-pass"
+        }
+      ]
+    }
+  ],
+  "receivingAttempt": {
+    "reasonCode": "TEST_PASS_MATCHED",
+    "receipt": {
+      "id": "receipt-d",
+      "namedCheck": "unit",
+      "checkConfigFingerprint": "1111111111111111111111111111111111111111111111111111111111111111",
+      "startCheckout": {
+        "head": "410a35cbdd809269c5ac81d667865ccffd40f787",
+        "worktreeState": "clean",
+        "branch": "main"
+      },
+      "endCheckout": {
+        "head": "410a35cbdd809269c5ac81d667865ccffd40f787",
+        "worktreeState": "clean",
+        "branch": "main"
+      },
+      "outcome": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "observedAt": "2026-12-21T05:05:00Z"
+    }
+  }
+}

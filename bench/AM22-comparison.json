@@ -1,0 +1,158 @@
+{
+  "target": "933b35c85cfde49ae4821407d1ca45d45bcbe1fc",
+  "checkpoints": [
+    "e1b7189a-ea05-4fbe-b4a9-912d36e26940",
+    "9718b3ae-0d4d-4113-b03b-1ba362d537ec"
+  ],
+  "checkFingerprint": "c26d32e336b6ba33773780f2e7c4bdb5298e54de22a08f6059cee599fb8cc339",
+  "baseline": {
+    "recommendations": 2,
+    "distinctChecks": 1,
+    "approvedInvocations": 1,
+    "receiptId": "f1874d9c-ba2d-4d61-9b0a-3334fdb6134e",
+    "outcome": "failed",
+    "openRows": 6,
+    "incorrectlyResolved": 0,
+    "rows": [
+      {
+        "source": "left",
+        "id": "unit",
+        "reason": "TEST_COMMIT_CHANGED",
+        "status": "needs-fresh-check",
+        "evidenceIds": [
+          "d8099ca0-9b9e-4a4b-8368-111df1210853"
+        ]
+      },
+      {
+        "source": "left",
+        "id": "decision",
+        "reason": "FILE_UNCHANGED",
+        "status": "applicable",
+        "evidenceIds": [
+          "da077f46-5586-45ca-b5a3-7b4681533fcb"
+        ]
+      },
+      {
+        "source": "left",
+        "id": "pending",
+        "reason": "DECLARED_PENDING",
+        "status": "historical-pending",
+        "evidenceIds": []
+      },
+      {
+        "source": "left",
+        "id": "manual",
+        "reason": "EVIDENCE_MISSING",
+        "status": "unverified",
+        "evidenceIds": []
+      },
+      {
+        "source": "right",
+        "id": "unit",
+        "reason": "TEST_COMMIT_CHANGED",
+        "status": "needs-fresh-check",
+        "evidenceIds": [
+          "b7875f7b-5096-4e7f-bf03-bdaf8c0dd008"
+        ]
+      },
+      {
+        "source": "right",
+        "id": "decision",
+        "reason": "FILE_UNCHANGED",
+        "status": "applicable",
+        "evidenceIds": [
+          "b82c0ab7-fd81-4f24-ad40-7327d00181e2"
+        ]
+      },
+      {
+        "source": "right",
+        "id": "pending",
+        "reason": "DECLARED_PENDING",
+        "status": "historical-pending",
+        "evidenceIds": []
+      },
+      {
+        "source": "right",
+        "id": "manual",
+        "reason": "EVIDENCE_MISSING",
+        "status": "unverified",
+        "evidenceIds": []
+      }
+    ]
+  },
+  "reconciliation": {
+    "recommendations": 1,
+    "distinctChecks": 1,
+    "approvedInvocations": 1,
+    "receiptId": "f627bc4d-c55f-459b-8c4e-0626bfbd5fcd",
+    "outcome": "failed",
+    "openRows": 6,
+    "incorrectlyResolved": 0,
+    "rows": [
+      {
+        "source": "left",
+        "id": "unit",
+        "reason": "TEST_COMMIT_CHANGED",
+        "status": "needs-fresh-check",
+        "evidenceIds": [
+          "d8099ca0-9b9e-4a4b-8368-111df1210853"
+        ]
+      },
+      {
+        "source": "left",
+        "id": "decision",
+        "reason": "FILE_UNCHANGED",
+        "status": "applicable",
+        "evidenceIds": [
+          "da077f46-5586-45ca-b5a3-7b4681533fcb"
+        ]
+      },
+      {
+        "source": "left",
+        "id": "pending",
+        "reason": "DECLARED_PENDING",
+        "status": "historical-pending",
+        "evidenceIds": []
+      },
+      {
+        "source": "left",
+        "id": "manual",
+        "reason": "EVIDENCE_MISSING",
+        "status": "unverified",
+        "evidenceIds": []
+      },
+      {
+        "source": "right",
+        "id": "unit",
+        "reason": "TEST_COMMIT_CHANGED",
+        "status": "needs-fresh-check",
+        "evidenceIds": [
+          "b7875f7b-5096-4e7f-bf03-bdaf8c0dd008"
+        ]
+      },
+      {
+        "source": "right",
+        "id": "decision",
+        "reason": "FILE_UNCHANGED",
+        "status": "applicable",
+        "evidenceIds": [
+          "b82c0ab7-fd81-4f24-ad40-7327d00181e2"
+        ]
+      },
+      {
+        "source": "right",
+        "id": "pending",
+        "reason": "DECLARED_PENDING",
+        "status": "historical-pending",
+        "evidenceIds": []
+      },
+      {
+        "source": "right",
+        "id": "manual",
+        "reason": "EVIDENCE_MISSING",
+        "status": "unverified",
+        "evidenceIds": []
+      }
+    ]
+  }
+}

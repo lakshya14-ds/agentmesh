@@ -4,9 +4,11 @@ import { ZodError } from "zod";
 import { writeFile } from "node:fs/promises";
 import { stderr, stdout, cwd } from "node:process";
 import { AiExtractionError } from "@agentmesh/ai";
-import { CLI_EXIT_CODES } from "@agentmesh/contracts";
+import { MAX_RECONCILIATION_REPORT_BYTES, CLI_EXIT_CODES } from "@agentmesh/contracts";
 import { resolveCheckpointRoute, runAiCheckpoint } from "./ai-checkpoint.js";
 import { captureCheck, captureCheckpoint } from "./capture.js";
+import { reconcile, type ReconcileOptions } from "./reconcile.js";
+import { runResume } from "./resume.js";
 import { GitRepository } from "./git.js";
 import { InputError, LocalStore, readJson } from "./store.js";
 import { verifyCheckpoint } from "./verify.js";
@@ -47,11 +49,42 @@ program.command("checkpoint").description("Capture a structured handoff")
 
 program.command("check").description("Run an explicitly configured local check")
   .requiredOption("--name <name>", "Name in .agentmesh/checks.json")
-  .action(async ({ name }: { name: string }) => {
+  .option("--expect-head <commit>", "Require this clean receiving commit")
+  .option("--expect-config <fingerprint>", "Require this check definition")
+  .action(async ({ name, ...guard }: { name: string; expectHead?: string; expectConfig?: string }) => {
     const { repo, store } = await openWorkspace(true);
-    const evidence = await captureCheck(repo, store, name);
+    const evidence = await captureCheck(repo, store, name, guard);
     stdout.write(JSON.stringify(evidence, null, 2) + "\n");
     process.exitCode = evidence.outcome.exitCode ?? CLI_EXIT_CODES.inspectionOrIo;
+  });
+
+program.command("reconcile <leftId> <rightId>").description("Verify two checkpoints on this receiving checkout")
+  .option("--left-worktree <path>", "Linked worktree holding the left checkpoint")
+  .option("--right-worktree <path>", "Linked worktree holding the right checkpoint")
+  .option("--receipt <id>", "Link a local receiving check receipt")
+  .option("--out <path>", "Write JSON to a new file instead of stdout")
+  .action(async (leftId: string, rightId: string, options: ReconcileOptions) => {
+    const { repo } = await openWorkspace();
+    const report = await reconcile(repo, leftId, rightId, options);
+    const json = JSON.stringify(report, null, 2) + "\n";
+    if (Buffer.byteLength(json) > MAX_RECONCILIATION_REPORT_BYTES) throw new InputError("Report exceeds 2 MiB");
+    if (options.out) await writeFile(options.out, json, { flag: "wx", mode: 0o600 });
+    else stdout.write(json);
+    if (report.inspection === "incomplete") process.exitCode = CLI_EXIT_CODES.inspectionOrIo;
+  });
+
+program.command("resume <id>").description("Compile a Markdown resume packet for the receiving checkout")
+  .option("--out <path>", "Write Markdown to a new file instead of stdout")
+  .option("--report-out <path>", "Write the full JSON report to a new file (required when entries spill over budget)")
+  .option("--ai", "Ask Gemini to suggest a focus order; falls back to the deterministic packet on failure")
+  .action(async (id: string, { out, reportOut, ai }: { out?: string; reportOut?: string; ai?: boolean }) => {
+    const { repo, store } = await openWorkspace();
+    const result = await runResume(repo, store, id, { out, reportOut, ai });
+    if (!out) stdout.write(result.markdown);
+    if (result.inspectionFailed) {
+      stderr.write("Git inspection was incomplete. The packet contains the available results.\n");
+      process.exitCode = CLI_EXIT_CODES.inspectionOrIo;
+    }
   });
 
 program.command("verify <id>").description("Verify a handoff against the receiving checkout")
@@ -75,12 +108,10 @@ try {
     process.exitCode = error.exitCode === 0 ? 0 : CLI_EXIT_CODES.invalidInput;
   } else if (error instanceof AiExtractionError) {
     stderr.write(`${error.message}\n`);
-    if (error.code === "missing-api-key" || error.code === "oversized-input") {
-      process.exitCode = CLI_EXIT_CODES.invalidInput;
-    } else {
-      stderr.write("No checkpoint was created. Recover offline with `agentmesh checkpoint --input <file>` using a structured v1 draft.\n");
-      process.exitCode = CLI_EXIT_CODES.inspectionOrIo;
-    }
+    stderr.write("No checkpoint was created. Recover offline with `agentmesh checkpoint --input <file>` using a structured v1 draft.\n");
+    process.exitCode = error.code === "missing-api-key" || error.code === "oversized-input"
+      ? CLI_EXIT_CODES.invalidInput
+      : CLI_EXIT_CODES.inspectionOrIo;
   } else if (error instanceof InputError || error instanceof ZodError) {
     const message = error instanceof ZodError
       ? error.issues.map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("\n")

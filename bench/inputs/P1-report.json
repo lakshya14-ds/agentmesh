@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "checkpointId": "e4dea803-d690-4f97-a314-697d18491fd2",
+  "generatedAt": "2026-12-19T18:52:16.281Z",
+  "task": {
+    "title": "Resume the limit change",
+    "goal": "Finish the limit regression coverage and verify the receiving checkout."
+  },
+  "sourceCheckout": {
+    "head": "e431472c6ab99e462e913b201194c34d428ee395",
+    "worktreeState": "clean"
+  },
+  "targetCheckout": {
+    "head": "e3b585a3fc1096213d47f839a9576d5116b28d85",
+    "worktreeState": "clean"
+  },
+  "verifierVersion": "0.1.0",
+  "providerMode": "none",
+  "results": [
+    {
+      "claimId": "claim-decision",
+      "kind": "file-unchanged",
+      "text": "The limit decision is recorded in docs/limits.md.",
+      "status": "applicable",
+      "reasonCode": "FILE_UNCHANGED",
+      "supportingEvidenceIds": [
+        "9674008c-4a68-4597-ac18-17f9621b4769"
+      ]
+    },
+    {
+      "claimId": "claim-unit-pass",
+      "kind": "test-passed",
+      "text": "Unit tests passed on the source checkout.",
+      "status": "needs-fresh-check",
+      "reasonCode": "TEST_COMMIT_CHANGED",
+      "supportingEvidenceIds": [
+        "8eb30109-97d4-4373-91b9-9b37e54d0858"
+      ],
+      "nextAction": "Rerun the approved named check on the receiving checkout."
+    },
+    {
+      "claimId": "claim-followup",
+      "kind": "workflow",
+      "text": "Add a regression test for the upper limit.",
+      "status": "historical-pending",
+      "reasonCode": "DECLARED_PENDING",
+      "supportingEvidenceIds": []
+    },
+    {
+      "claimId": "claim-manual",
+      "kind": "assertion",
+      "text": "The happy path was manually validated.",
+      "status": "unverified",
+      "reasonCode": "EVIDENCE_MISSING",
+      "supportingEvidenceIds": [],
+      "nextAction": "Provide a local receipt or recapture the evidence."
+    }
+  ]
+}

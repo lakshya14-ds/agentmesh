@@ -134,13 +134,15 @@ test("empty model output is reported as malformed", async () => {
 
 test("schema mismatch surfaces the validation failure without a retry", async () => {
   let calls = 0;
+  const privateField = "synthetic-provider-response-field";
   const provider: ExtractionProvider = async () => {
     calls += 1;
-    return JSON.stringify({ schemaVersion: 1, task: { title: "Only a title" } });
+    return JSON.stringify({ schemaVersion: 1, task: { title: "Only a title" }, [privateField]: true });
   };
-  await expect(extractCheckpointDraft(notes, catalog, { provider })).rejects.toMatchObject({
-    code: "schema-mismatch",
-  });
+  const result = extractCheckpointDraft(notes, catalog, { provider });
+  await expect(result).rejects.toMatchObject({ code: "schema-mismatch" });
+  await expect(result).rejects.toThrow("task.goal: invalid_type");
+  await expect(result).rejects.not.toThrow(privateField);
   expect(calls).toBe(1);
 });
 
@@ -221,14 +223,31 @@ test("a hanging provider hits the request deadline", async () => {
   expect(Date.now() - started).toBeLessThan(5_000);
 });
 
-test("caller cancellation aborts the request", async () => {
-  const provider: ExtractionProvider = async (request) => {
-    request.signal.throwIfAborted();
-    return JSON.stringify(validDraft());
-  };
+test("ignores a late response from a provider that does not honor cancellation", async () => {
+  vi.useFakeTimers();
+  try {
+    const lateResponse = Promise.withResolvers<string>();
+    const provider = vi.fn<ExtractionProvider>(() => lateResponse.promise);
+    const result = extractCheckpointDraft(notes, catalog, { provider, timeoutMs: 40 });
+    const deadlineCheck = expect(result).rejects.toMatchObject({ code: "request-timeout" });
+    await vi.advanceTimersByTimeAsync(40);
+    await deadlineCheck;
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(provider.mock.calls[0]![0].signal.aborted).toBe(true);
+
+    lateResponse.resolve(JSON.stringify(validDraft()));
+    await expect(result).rejects.toMatchObject({ code: "request-timeout" });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("an already cancelled caller does not invoke the provider", async () => {
+  const provider = vi.fn<ExtractionProvider>();
   await expect(
     extractCheckpointDraft(notes, catalog, { provider, timeoutMs: 5_000, signal: AbortSignal.abort() }),
   ).rejects.toMatchObject({ code: "request-timeout" });
+  expect(provider).not.toHaveBeenCalled();
 });
 
 function statusError(status: number): Error {
@@ -282,4 +301,25 @@ test("client errors are not retried", async () => {
     code: "provider-error",
   });
   expect(calls).toBe(1);
+});
+
+test.each([
+  { status: 400, code: "provider-error", attempts: 1 },
+  { status: 503, code: "transient-failure", attempts: 2 },
+])("Gemini HTTP $status diagnostics omit the raw error body", async ({ status, code, attempts }) => {
+  const privateBody = "synthetic-provider-error-body";
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: { message: privateBody, code: status } }), {
+    status,
+    headers: { "content-type": "application/json" },
+  }));
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    const provider = createGeminiProvider({ apiKey: "synthetic-key" });
+    const result = extractCheckpointDraft(notes, catalog, { provider });
+    await expect(result).rejects.toMatchObject({ code, attempts });
+    await expect(result).rejects.not.toThrow(privateBody);
+    expect(fetchMock).toHaveBeenCalledTimes(attempts);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
