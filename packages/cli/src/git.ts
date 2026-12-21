@@ -38,7 +38,7 @@ export type Ancestry =
   | "source-unavailable"
   | "history-incomplete";
 
-async function readGit(cwd: string, args: string[], absentCode?: number, maxBuffer = 16 * 1024 * 1024): Promise<string | null> {
+async function readGitBytes(cwd: string, args: string[], absentCode?: number, maxBuffer = 16 * 1024 * 1024): Promise<Buffer | null> {
   try {
     const pathspec = args[0] === "check-ignore" ? [] : ["--literal-pathspecs"];
     const { stdout } = await runFile("git", [...gitOptions, ...pathspec, ...args], {
@@ -49,7 +49,7 @@ async function readGit(cwd: string, args: string[], absentCode?: number, maxBuff
       timeout: 15_000,
       windowsHide: true,
     });
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(stdout);
+    return stdout;
   } catch (error) {
     if (absentCode !== undefined && error instanceof Error && "code" in error && error.code === absentCode) {
       return null;
@@ -58,8 +58,18 @@ async function readGit(cwd: string, args: string[], absentCode?: number, maxBuff
   }
 }
 
-async function requireGit(cwd: string, args: string[], maxBuffer?: number): Promise<string> {
-  const output = await readGit(cwd, args, undefined, maxBuffer);
+async function readGit(cwd: string, args: string[], absentCode?: number): Promise<string | null> {
+  const output = await readGitBytes(cwd, args, absentCode);
+  if (output === null) return null;
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(output);
+  } catch (error) {
+    throw new GitInspectionError("Git output is not valid UTF-8", { cause: error });
+  }
+}
+
+async function requireGit(cwd: string, args: string[]): Promise<string> {
+  const output = await readGit(cwd, args);
   if (output === null) throw new GitInspectionError("Git output is unavailable");
   return output;
 }
@@ -179,16 +189,33 @@ export class GitRepository {
     return { kind: "missing", path };
   }
 
-  async readBlobText(blob: string, maxBytes: number): Promise<{ kind: "text"; text: string } | { kind: "oversized" }> {
+  async hasCommit(head: string): Promise<boolean> {
+    gitObjectIdSchema.parse(head);
+    const object = await readGit(this.root, ["rev-parse", "--verify", "--quiet", `${head}^{commit}`], 1);
+    return object !== null && removeLineEnd(object) === head;
+  }
+
+  async readBlobBytes(blob: string, maxBytes: number): Promise<Buffer | null> {
     gitObjectIdSchema.parse(blob);
     if (removeLineEnd(await requireGit(this.root, ["cat-file", "-t", blob])) !== "blob") {
       throw new GitInspectionError("Expected a Git blob");
     }
     const size = removeLineEnd(await requireGit(this.root, ["cat-file", "-s", blob]));
     if (!/^\d+$/u.test(size)) throw new GitInspectionError("Invalid Git blob size");
-    if (Number(size) > maxBytes) return { kind: "oversized" };
-    const text = await requireGit(this.root, ["cat-file", "blob", blob], maxBytes);
-    return { kind: "text", text };
+    if (Number(size) > maxBytes) return null;
+    const bytes = await readGitBytes(this.root, ["cat-file", "blob", blob], undefined, maxBytes);
+    if (bytes === null || bytes.length !== Number(size)) throw new GitInspectionError("Git blob size changed");
+    return bytes;
+  }
+
+  async readBlobText(blob: string, maxBytes: number): Promise<{ kind: "text"; text: string } | { kind: "oversized" }> {
+    const bytes = await this.readBlobBytes(blob, maxBytes);
+    if (bytes === null) return { kind: "oversized" };
+    try {
+      return { kind: "text", text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) };
+    } catch (error) {
+      throw new GitInspectionError("Git output is not valid UTF-8", { cause: error });
+    }
   }
 
   async snapshot(repoPaths: readonly string[] = []): Promise<GitSnapshot> {

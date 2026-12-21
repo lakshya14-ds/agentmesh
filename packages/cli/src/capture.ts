@@ -46,7 +46,7 @@ export function checkFingerprint(definition: CheckDefinition): string {
   return createHash("sha256").update(JSON.stringify({ command, args, timeoutMs })).digest("hex");
 }
 
-function runCheck(root: string, { command, args, timeoutMs }: CheckDefinition) {
+export function runCheck(root: string, { command, args, timeoutMs }: CheckDefinition, env?: NodeJS.ProcessEnv) {
   return new Promise<{ outcome: TestEvidence["outcome"]; output: string }>((resolve) => {
     const maxBytes = 64 * 1024;
     const chunks: Buffer[] = [];
@@ -54,7 +54,7 @@ function runCheck(root: string, { command, args, timeoutMs }: CheckDefinition) {
     let truncated = false;
     let timedOut = false;
     const child = spawn(command === "node" ? process.execPath : command, args, {
-      cwd: root, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+      cwd: root, env, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
     });
     const collect = (chunk: Buffer) => {
       const part = chunk.subarray(0, maxBytes - bytes);
