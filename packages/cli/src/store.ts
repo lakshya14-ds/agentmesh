@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   CLI_DEFAULTS, SCHEMA_VERSION, checkpointSchema, contributionCheckBindingSchema, evidenceSchema,
-  namedCheckSchema, recordIdSchema, type Checkpoint, type ContributionCheckBinding, type Evidence,
+  namedCheckSchema, recordIdSchema, reviewMarkerSchema,
+  type Checkpoint, type ContributionCheckBinding, type Evidence, type ReviewMarker,
 } from "@agentmesh/contracts";
 
 export class InputError extends Error {}
@@ -114,7 +115,7 @@ export class LocalStore {
     metadataSchema.parse(await readJson(join(this.#root, "metadata.json")));
   }
 
-  async #recordPath(dir: "checkpoints" | "evidence", id: string) {
+  async #recordPath(dir: "checkpoints" | "evidence" | "review-markers", id: string) {
     recordIdSchema.parse(id);
     await this.#checkMetadata();
     const path = join(this.#root, dir);
@@ -185,6 +186,31 @@ export class LocalStore {
       if (error instanceof InputError) return "unsupported";
       throw error;
     }
+  }
+
+  async readReviewMarker(id: string): Promise<ReviewMarker> {
+    const marker = reviewMarkerSchema.parse(await readJson(await this.#recordPath("review-markers", id)));
+    if (marker.id !== id) throw new InputError("Review marker ID does not match its filename");
+    return marker;
+  }
+
+  async saveReviewMarker(record: ReviewMarker): Promise<void> {
+    const marker = reviewMarkerSchema.parse(record);
+    try {
+      await this.#checkMetadata();
+    } catch (error) {
+      if (hasCode(error, "ENOENT")) throw new InputError("Run agentmesh init before saving review markers.");
+      throw error;
+    }
+    if (marker.checkpointId !== undefined) {
+      const checkpoint = await this.readCheckpoint(marker.checkpointId);
+      if (checkpoint.sourceCheckout.head !== marker.reviewedHead) {
+        throw new InputError("REVIEW_CHECKPOINT_COMMIT_MISMATCH: expected a checkpoint captured at the reviewed commit.");
+      }
+    }
+    const directory = join(this.#root, "review-markers");
+    await ensureDirectory(directory, true);
+    await publish(join(directory, `${marker.id}.json`), json(marker));
   }
 
   async saveCheckpoint(record: Checkpoint) {

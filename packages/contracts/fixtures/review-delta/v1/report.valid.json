@@ -1,0 +1,65 @@
+{
+  "kind": "review-delta-report",
+  "schemaVersion": 1,
+  "marker": {
+    "kind": "review-marker",
+    "schemaVersion": 1,
+    "id": "bbbbbbbb-0000-4000-8000-000000000002",
+    "taskId": "AM26-review-delta",
+    "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+    "reviewer": "Human reviewer",
+    "reviewedHead": "1111111111111111111111111111111111111111",
+    "recordedAt": "2026-12-21T16:00:00.000Z",
+    "paths": [
+      {
+        "path": "docs/limit notes.md",
+        "blob": "1010101010101010101010101010101010101010",
+        "mode": "100644"
+      },
+      {
+        "path": "src/limit.mjs",
+        "blob": "2020202020202020202020202020202020202020",
+        "mode": "100644"
+      }
+    ],
+    "checkpointId": "cccccccc-0000-4000-8000-000000000003"
+  },
+  "generatedAt": "2026-12-21T16:05:00.000Z",
+  "targetCheckout": {
+    "head": "2222222222222222222222222222222222222222",
+    "worktreeState": "clean",
+    "branch": "main"
+  },
+  "ancestry": "descendant",
+  "paths": [
+    {
+      "path": "docs/limit notes.md",
+      "status": "unchanged",
+      "reasonCode": "FILE_UNCHANGED"
+    },
+    {
+      "path": "src/limit.mjs",
+      "status": "changed",
+      "reasonCode": "PATH_CHANGED"
+    }
+  ],
+  "newPathsOutsideScope": [
+    "docs/extra review note.md"
+  ],
+  "checkpointVerification": {
+    "status": "evaluated",
+    "testResults": [
+      {
+        "claimId": "claim-unit-pass",
+        "kind": "test-passed",
+        "text": "Unit check passed at commit A.",
+        "status": "needs-fresh-check",
+        "reasonCode": "TEST_COMMIT_CHANGED",
+        "supportingEvidenceIds": [
+          "dddddddd-0000-4000-8000-000000000004"
+        ],
+        "nextAction": "Rerun the approved named check on the receiving checkout."
+      }
+    ]
+  }
+}

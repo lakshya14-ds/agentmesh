@@ -151,3 +151,53 @@ test("rejects directories outside a checkout and repositories without a HEAD", a
   const repo = await GitRepository.open(workDir);
   await expect(repo.snapshot()).rejects.toBeInstanceOf(GitInspectionError);
 });
+
+test("lists only committed endpoint additions and rename destinations without touching the index", async () => {
+  const { root, repo, commitA, commitB } = await setup();
+  const destination = "docs/limit [review] \u00fc.md";
+  const added = "docs/-new file.md";
+  await git(root, "mv", "--", "docs/limits.md", destination);
+  await git(root, "rm", "--", "src/limit.test.mjs");
+  await writeFile(join(root, added), "new\n");
+  await git(root, "add", "--", added);
+  await git(root, "-c", "user.name=Fixture test", "-c", "user.email=test@agentmesh.invalid",
+    "commit", "--no-verify", "--no-gpg-sign", "-m", "Add, rename and delete paths");
+  const target = await git(root, "rev-parse", "HEAD");
+
+  await writeFile(join(root, "untracked notes.txt"), "untracked\n");
+  await writeFile(join(root, "staged notes.txt"), "staged\n");
+  await git(root, "add", "--", "staged notes.txt");
+  const indexPath = join(root, ".git", "index");
+  const index = await readFile(indexPath);
+  const status = await git(root, "--no-optional-locks", "status", "--porcelain");
+
+  expect(await repo.inspectNewPaths(commitA, target)).toEqual([added, destination]);
+  expect(await repo.inspectNewPaths(commitB, commitB)).toEqual([]);
+  expect(await repo.inspectFileAt(target, destination)).toMatchObject({ kind: "file", path: destination });
+  expect(await repo.inspectFileAt(target, "docs/limits.md")).toMatchObject({ kind: "missing" });
+  await expect(repo.inspectNewPaths("f".repeat(40), target)).rejects.toBeInstanceOf(GitInspectionError);
+  await expect(repo.inspectNewPaths("HEAD", target)).rejects.toThrow();
+  expect(await readFile(indexPath)).toEqual(index);
+  expect(await git(root, "--no-optional-locks", "status", "--porcelain")).toBe(status);
+});
+
+test("observes a reverted blob and distinguishes an executable-bit change", async () => {
+  const { root, repo, commitA } = await setup();
+  const path = "src/limit.mjs";
+  await git(root, "restore", "--source", commitA, "--staged", "--worktree", "--", path);
+  const commit = (message: string) => git(root, "-c", "user.name=Fixture test", "-c", "user.email=test@agentmesh.invalid",
+    "commit", "--no-verify", "--no-gpg-sign", "-m", message);
+  await commit("Restore reviewed content");
+  const original = await repo.inspectFileAt(commitA, path);
+  const reverted = await repo.snapshot([path]);
+  expect(await repo.compare(commitA, reverted.checkout.head)).toBe("descendant");
+  expect(reverted.files).toEqual([{ ...original, pathDirty: false }]);
+  expect(await repo.inspectNewPaths(commitA, reverted.checkout.head)).toEqual([]);
+
+  await git(root, "config", "core.filemode", "false");
+  await git(root, "update-index", "--chmod=+x", "--", path);
+  await commit("Change only the executable bit");
+  const modeChanged = await repo.snapshot([path]);
+  expect(modeChanged.files).toEqual([{ ...original, mode: "100755", pathDirty: false }]);
+  expect(await repo.inspectNewPaths(commitA, modeChanged.checkout.head)).toEqual([]);
+});
