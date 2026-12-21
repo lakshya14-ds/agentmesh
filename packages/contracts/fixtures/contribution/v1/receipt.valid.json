@@ -1,0 +1,83 @@
+{
+  "taskId": "AM25-demo-seats",
+  "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+  "kind": "contribution-receipt",
+  "schemaVersion": 1,
+  "task": {
+    "title": "Seat-policy correction (fixture)",
+    "goal": "Record an edit, a pinned review and an observed named check."
+  },
+  "records": [
+    {
+      "id": "cr-edit-fixture",
+      "role": "implement",
+      "tool": "codex",
+      "declaredBy": "operator",
+      "recordedAt": "2026-12-21T10:00:00.000Z",
+      "baseHead": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "repoPaths": [
+        "src/seat-policy.ts"
+      ],
+      "singleWriterDeclared": true,
+      "gitObservation": {
+        "checkout": {
+          "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "worktreeState": "clean",
+          "branch": "main"
+        },
+        "commitCount": 1,
+        "changedPaths": [
+          "src/seat-policy.ts"
+        ],
+        "reason": "RANGE_CONFIRMED"
+      },
+      "attribution": "declared"
+    },
+    {
+      "id": "cr-review-fixture",
+      "role": "review",
+      "tool": "antigravity",
+      "declaredBy": "operator",
+      "recordedAt": "2026-12-21T10:20:00.000Z",
+      "atHead": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "reviewAction": "inspected"
+    },
+    {
+      "id": "cr-check-fixture",
+      "role": "check-run",
+      "tool": "muse",
+      "declaredBy": "operator",
+      "recordedAt": "2026-12-21T10:30:00.000Z",
+      "receiptId": "cccccccc-0000-4000-8000-ffffffffffff"
+    }
+  ],
+  "checkReceipts": [
+    {
+      "taskId": "AM25-demo-seats",
+      "sessionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "receiptId": "cccccccc-0000-4000-8000-ffffffffffff",
+      "namedCheck": "unit",
+      "checkConfigFingerprint": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "startCheckout": {
+        "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "worktreeState": "clean",
+        "branch": "main"
+      },
+      "endCheckout": {
+        "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "worktreeState": "clean",
+        "branch": "main"
+      },
+      "outcome": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "observedAt": "2026-12-21T10:30:00.000Z"
+    }
+  ],
+  "checkpointIds": [
+    "ckpt-fixture-01"
+  ],
+  "exportedAt": "2026-12-21T10:31:00.000Z"
+}

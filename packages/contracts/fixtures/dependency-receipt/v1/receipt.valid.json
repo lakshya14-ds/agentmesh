@@ -1,0 +1,90 @@
+{
+  "kind": "dependency-receipt",
+  "schemaVersion": 1,
+  "taskId": "AM27-workspaces",
+  "sessionId": "9f3d5c8f-c9a7-430d-8f77-0e5fa4bc9b00",
+  "baseHead": "1111111111111111111111111111111111111111",
+  "head": "2222222222222222222222222222222222222222",
+  "comparison": {
+    "status": "complete",
+    "outcome": "dependency-changes"
+  },
+  "manifests": [
+    {
+      "path": "packages/api tools/package.json",
+      "status": "observed",
+      "change": "modified",
+      "dependencies": [
+        {
+          "name": "kleur",
+          "change": "added",
+          "before": null,
+          "after": {
+            "section": "dependencies",
+            "specifier": "^4.1.5"
+          },
+          "rationale": {
+            "status": "declared",
+            "declaredBy": "operator",
+            "text": "Colorize the workspace terminal output.",
+            "contribution": {
+              "recordId": "fixture-record-1",
+              "tool": "Fixture implementer",
+              "attribution": "declared"
+            }
+          }
+        },
+        {
+          "name": "tsx",
+          "change": "removed",
+          "before": {
+            "section": "devDependencies",
+            "specifier": "~4.1.0"
+          },
+          "after": null,
+          "rationale": {
+            "status": "missing"
+          }
+        },
+        {
+          "name": "vitest",
+          "change": "updated",
+          "before": {
+            "section": "devDependencies",
+            "specifier": "^3.1.0"
+          },
+          "after": {
+            "section": "devDependencies",
+            "specifier": "^4.1.0"
+          },
+          "rationale": {
+            "status": "missing"
+          }
+        }
+      ]
+    },
+    {
+      "path": "packages/web client/package.json",
+      "status": "observed",
+      "change": "modified",
+      "dependencies": [
+        {
+          "name": "left-pad",
+          "change": "moved",
+          "before": {
+            "section": "dependencies",
+            "specifier": "1.3.0"
+          },
+          "after": {
+            "section": "devDependencies",
+            "specifier": "~1.3.1"
+          },
+          "rationale": {
+            "status": "missing"
+          }
+        }
+      ]
+    }
+  ],
+  "lockfiles": []
+}

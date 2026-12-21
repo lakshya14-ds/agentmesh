@@ -281,3 +281,109 @@ AM-21 added strict reconciliation import alongside legacy verify reports, with s
 AM-22 compared two compiled verify reports with one reconciliation report on the same C checkout and evidence. The baseline presented two recommendations and reconciliation presented one group. Both arms invoked one distinct check once, observed failure, left six of eight source rows open and incorrectly resolved zero. See [results and reproduction](AM22_RESULTS.md).
 
 An isolated verification repository captured the candidate based on `0557888` at `a726b509247e9722e31fc622b2f52693688cc3a8`. A fresh local clone of that snapshot passed `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm test` (146/146 in 17 files), `pnpm build`, `pnpm smoke`, `pnpm test:regression`, `pnpm demo:replay`, and `pnpm demo:reconcile` on Windows with Node 24.24.0 and pnpm 11.25.0. The clone finished clean. The replay observed two receiving invocations and zero stale-guard invocations. The working branch remains uncommitted. Ubuntu execution and signed-out source access are open. The maintainer deferred the video.
+
+## AM-25 readiness check
+
+The default branch `am-06-gemini-extraction` points to PR #1 merge commit `3f149345244ced96fb0e909f39f04341030478f4`. Its [post-merge CI](https://github.com/lakshya14-ds/agentmesh/actions/runs/50738169822) passed on Ubuntu and Windows. The merged tree contains the named-check runner, reconciliation contract and linked-worktree fixture. The [six-feature execution plan](AGENTMESH_POST_AM14_EXECUTION_PLAN.md) is the supplied maintainer document.
+
+GitHub reports private visibility and only the owner in the collaborator listing. Signed-out requests to the repository and README pinned at the merge commit both returned HTTP 404. External review still requires an access grant. Development can proceed locally. Video remains deferred.
+
+Start AM-25 with Muse Code and Codex agreeing on the versioned contribution receipt and one golden JSON sample. Distinguish declared tool identity and review actions from Git-observed edits and named-run evidence. Exercise Unknown attribution, dirty or stale evidence, and repeat saves. Antigravity can consume the agreed sample in the viewer. Keep AM-26 and AM-27 dependent on that contract; agree on the shared AM-28 scratch runner before AM-29 and AM-30. AM-31 integrates all six.
+
+## AM-25 · Contribution receipts and three-agent acceptance · Dec 21, 2026 (IST)
+
+Maintainer-approved candidate `cdd01417c33f2a0f874a7352dea2f217eccbbd41` was merged locally as `2f294ffb4fb3e71d470087f54fba87a4703e72b2` on `codex/am25-local-merge`. The merge used the tracked default-branch tip `3f149345244ced96fb0e909f39f04341030478f4` and retained both agent handoff commits. The local default checkout held uncommitted work, so the merge was kept on a separate branch.
+
+The three agents shared one disposable Windows checkout with a spaced path and task `AM25-clamp-regression`. The fixture stayed clean at `d6dc79a5fd9a17dd4b28890748ba26de00e535eb`.
+
+| Contributor | Accepted evidence |
+|---|---|
+| Codex | Implementation record `a43779e8-b492-4823-9bd5-6070587d26a7`. Git confirmed that the range from `e3b585a3fc1096213d47f839a9576d5116b28d85` changed only `src/limit.test.mjs`. The added assertion checks that an input of 12 clamps to 10. |
+| Antigravity | Review record `9f3d5c8f-c9a7-430d-8f77-0e5fa4bc9b00` records the declared `inspected` action at the pinned commit. |
+| Muse | Check record `26c9e062-4aa0-49d3-a394-9920f6821a32` links session-bound receipt `5ab99485-d33f-4669-9718-5fcbff4fa37e`. The guarded `unit` run exited 0 with two tests passing and clean start and end snapshots at the pin. |
+
+The JSON and Markdown exports agreed on the task, roles, commits, observed path and receipt. Chrome imported the final JSON at 1280×800 and 375×812 with zero console errors or warnings and zero external requests. The standalone viewer showed Applicability Unknown. Attaching the verifier report for checkpoint `a3ac92ed-2c1b-4b65-8429-985fffacdbf0` showed Applicable and `TEST_PASS_MATCHED` for the same receipt. After the merge, compiled `verify` reproduced that result and preserved the fixture status and Git index.
+
+Final local checks passed on Windows with Node 24.24.0, pnpm 11.25.0 through Corepack and Git 2.50.0.windows.1.
+
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and `git diff --check`.
+- `pnpm exec vitest run packages/cli/test/contribution.test.ts packages/cli/test/capture.test.ts packages/contracts/test/contribution.test.ts apps/viewer/test/report-loader.test.ts apps/viewer/test/viewer.test.tsx` passed 51/51. `pnpm test` passed 170/170 across 19 files.
+- `pnpm smoke` passed all five checks. `pnpm test:regression` passed all three scenarios.
+- `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving invocations and zero stale-guard invocations.
+
+The acceptance JSON, Markdown and raw run log remain in the local fixture. Hosted CI, Ubuntu and live provider calls were outside this local gate.
+
+## AM-26 · Review Delta local acceptance · Dec 21, 2026 (IST)
+
+Maintainer-approved candidate `49ff21a2a673c8e77ffacee564375dec8a1a89eb` was merged as `b8d7aba2f8dda7b3fa901cb18c70f74c5fa0fe29` on `codex/am26-local-merge`, based on the accepted AM-25 tip `3449757744005aa247bb4a9ceb800495ae8325c1`. The merge preserves shared prerequisite `c777d72aedcec6c6165a8269db043d7eac67e36a` and matches the candidate tree. The original default checkout and its local edits were preserved.
+
+[Review Delta](REVIEW_DELTA.md) adds scoped, task-bound review markers and a read-only comparison command. The candidate review validated all 13 Antigravity handoff reports. After the merge, a fresh compiled CLI replay produced eight validated reports in a disposable Windows checkout with spaces in its path.
+
+The fresh run used task `AM26-codex-independent`, marker `6ab98074-85be-49e1-b099-c9356c20d88d`, and checkpoint `ce165f56-e050-462f-914a-79edc7370796`. The marker reviewed two files at A (`88d3b8f9fe00c2a113cfb3174cdcb0745cfd9d5b`). A real named `unit` run emitted receipt `42bde6e1-40a8-4f41-ae2f-2a66c23f4026`.
+
+| Scenario | Observed result |
+|---|---|
+| Same checkout at A | Both reviewed paths reported `FILE_UNCHANGED`. The separate check verdict was `TEST_PASS_MATCHED`. |
+| Descendant B (`3a7d95afe9c846d6daf1bae7f3b9e7dbcd75155a`) | `docs/limit notes.md` stayed unchanged. `src/limit.mjs` reported `PATH_CHANGED`. `docs/extra context.md` appeared outside the review scope. The same check receipt returned `TEST_COMMIT_CHANGED`. |
+| Dirty path and exact revert | Editing a reviewed file locally produced `PATH_DIRTY`. Restoring the reviewed blob and mode in a descendant commit returned the path to `FILE_UNCHANGED`; the check stayed stale. |
+| Committed rename | The original reviewed path reported `PATH_REMOVED`, and `docs/archived limit notes.md` appeared outside scope. |
+| Divergence, missing source and incomplete history | Previously reviewed paths stayed unverified with `TARGET_NOT_DESCENDANT`, `SOURCE_UNAVAILABLE` or `HISTORY_INCOMPLETE`, respectively. Divergence included files with identical bytes. |
+
+Each comparison preserved HEAD, index bytes, status and stored evidence. The fixture recorded one named-check invocation at A and zero during comparison. The raw logs and reports remain local to the disposable fixture.
+
+Final Windows checks passed on pinned Node 24.24.0 and pnpm 11.25.0 through Corepack.
+
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and `git diff --check`.
+- `pnpm exec vitest run packages/contracts/test/review-delta.test.ts packages/cli/test/review-delta-shared.test.ts packages/cli/test/review-delta.test.ts packages/cli/test/git.test.ts` passed 23/23. `pnpm test` passed 185/185 across 22 files.
+- `pnpm smoke` passed all five checks. `pnpm test:regression` passed all three scenarios.
+- `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving invocations and zero stale-guard invocations.
+
+AM-26 local acceptance is complete. Hosted CI, Ubuntu and live-provider checks were outside this local gate.
+
+## AM-27 · Dependency Receipts candidate · Dec 21, 2026 (IST)
+
+The candidate on `codex/am27-dependency-receipts` is based on the approved AM-26 tip `fe42b75195630dcb60bddf0645d80d9cf2f25770`, with AM-26 feature commit `49ff21a2a673c8e77ffacee564375dec8a1a89eb` confirmed in its history. The candidate is local and the merge is pending maintainer approval.
+
+[Dependency Receipts](DEPENDENCY_RECEIPTS.md) explains the command, endpoints, rationale and exit codes. Each comparison reads committed direct dependency declarations and reports manifest-level evidence gaps alongside available results.
+
+### Compiled Windows replay
+
+`node scripts/replay-dependency-receipt.mjs` passed on Node 24.24.0 in a disposable repository with spaces in its path. Task `AM27-workspaces` used session `13b04324-ceea-4678-90c9-9da0fa1c10bd` and compared `9bbc0cc8e0e198838f25161845adda29300fab83` to `398fe2b3876888b2faa3f91d1e84e4954a1bf9a7`.
+
+| Manifest | Observed change |
+|---|---|
+| `packages/api tools/package.json` | Added runtime `kleur` at `^4.1.5`, removed development `tsx` at `~4.1.0`, and updated development `vitest` from `^3.1.0` to `^4.1.0`. |
+| `packages/web client/package.json` | Moved `left-pad` from runtime `1.3.0` to development `~1.3.1`. |
+
+The `kleur` rationale linked `914424a8-6e76-4bc8-afe8-b0396bcff5ee` for Fixture implementer with declared attribution. Three rows reported missing rationale. `26719e083483c9e0faccd920e703c4e755fee9ff` produced a lockfile-only receipt. `e46735883edd0807d53febf710c6378d31ab3fc5` changed manifest metadata and a lockfile with no supported dependency changes. The dirty checkout produced byte-identical main receipt JSON. HEAD, status, index bytes and AgentMesh state were preserved during comparison. A missing source exited 3 with `SOURCE_UNAVAILABLE`, and a repeat export exited 3 while preserving the original file. The run retains `main.json`, `lockfile-only.json`, `manifest-metadata.json`, and `rationale.json` in its local export directory.
+
+### Candidate checks
+
+- Windows Git 2.50.0.windows.1 and Node 24.24.0. Corepack ran pnpm 11.25.0 with the pinned Node binary, confirmed by `pnpm exec node --version` and executable lookup.
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check`, and `git diff --cached --check` passed.
+- `pnpm exec vitest run packages/contracts/test/dependency-receipt.test.ts packages/core/test/dependency-delta.test.ts packages/cli/test/dependency-receipt.test.ts packages/cli/test/git.test.ts packages/cli/test/review-delta.test.ts` passed 28/28 across five files. `pnpm test` passed 197/197 across 25 files.
+- `pnpm smoke` passed five checks. `pnpm test:regression` passed three scenarios. `pnpm demo:replay` produced applicable, stale, pending and unverified results. `pnpm demo:reconcile` recorded two receiving check invocations and zero stale-guard invocations.
+- Initial lint failures were resolved using Unicode control-character checks and explicit Node imports. An initial full run exposed an AM-26 receiver compatibility regression. Moving the common diff function outside the class preserved the wrapped repository receiver, and the final focused and full suites passed.
+- Hosted CI, Ubuntu and live provider checks were skipped.
+
+### AM-27 · Partial-receipt review fix · Dec 21, 2026 (IST)
+
+The follow-up on `codex/am27-dependency-receipts` addresses the review finding against `deb5a3061840859b09608fc350b0d00161802240`. Rationale for an unavailable manifest is emitted separately as `unverifiable` with `MANIFEST_UNAVAILABLE`. The declared text and task-scoped contribution attribution are preserved. The partial receipt retains verified sibling rows and exits 3.
+
+On Windows with Node 24.24.0 and pnpm 11.25.0, the compiled replay initially reproduced exit 2 with `RATIONALE_ROW_MISMATCH` on the previous binary. After rebuilding, `node scripts/replay-dependency-receipt.mjs` verified exit 3, three observed sibling rows, one unverifiable declaration, and byte-identical JSON on stdout and in `partial.json`. The original independent review fixture also exited 3 and preserved all four previously observed rows.
+
+- `pnpm exec vitest run packages/contracts/test/dependency-receipt.test.ts packages/core/test/dependency-delta.test.ts packages/cli/test/dependency-receipt.test.ts` passed 13/13. `pnpm test` passed 198/198 across 25 files.
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm smoke` (5/5), `pnpm test:regression` (3/3), and Git diff checks passed.
+- Hosted CI, Ubuntu, live providers, and the standalone Day 2 and reconciliation demos were outside this follow-up run. The merge is pending maintainer approval.
+
+## AM-27 · Dependency Receipts local acceptance · Dec 21, 2026 (IST)
+
+The maintainer approved `9bba0951761082ac418cca71a06866e68730150d`. It was merged locally as `b4e6ab8a938d54ac5073facd9644918dae24483c` on `codex/am27-local-merge` in a separate integration worktree. The first parent is the approved AM-26 base `fe42b75195630dcb60bddf0645d80d9cf2f25770` and the second parent is the approved candidate. Git verified that the merge tree matches the candidate tree exactly. Both source branch tips were preserved.
+
+The fresh `node scripts/replay-dependency-receipt.mjs` run on the merged tree used task `AM27-workspaces` in a Windows repository with spaces in its path. Comparing fixture commits `92b0af0f49536362030351e71a3b4905c826ab5c` and `be9de206e8b93dc5f3c14fea3e576a2c8b8cfdd0` produced four dependency changes across two manifests. The partial comparison against `9210ff27e640436c773a101a629730c4e6a1e612` exited 3, preserved three verified sibling rows, and returned one unverifiable rationale with `MANIFEST_UNAVAILABLE`. Stdout matched the file export. The replay also passed lockfile-only, dirty-checkout, missing-source and overwrite checks, and preserved HEAD, status, index bytes and local evidence. The reports remain in the disposable fixture.
+
+- Windows used Git 2.50.0.windows.1 and Node 24.24.0. Corepack ran pnpm 11.25.0 with the pinned runtime, confirmed by `pnpm exec node --version`.
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and Git diff checks passed. `pnpm test` passed 198/198 across 25 files.
+- `pnpm smoke` passed five checks and `pnpm test:regression` passed three scenarios.
+- `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving check invocations and zero stale-guard invocations.
+- Hosted CI, Ubuntu and live provider checks were outside this local acceptance run.

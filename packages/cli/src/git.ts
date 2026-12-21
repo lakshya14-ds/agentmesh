@@ -1,13 +1,16 @@
 import { execFile } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { TextDecoder, promisify } from "node:util";
-import { CLI_DEFAULTS, checkoutSchema, gitObjectIdSchema, repoPathSchema, type Checkout } from "@agentmesh/contracts";
+import {
+  CLI_DEFAULTS, checkoutSchema, gitObjectIdSchema, repoPathSchema, type Checkout, type ContributionEditObservation,
+} from "@agentmesh/contracts";
 import { gitInspectionEnvironment } from "./git-environment.js";
 
 const runFile = promisify(execFile);
 const gitOptions = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 
 export class GitInspectionError extends Error {}
+export class GitTargetUnavailableError extends GitInspectionError {}
 
 export type GitChange = {
   path: string;
@@ -35,14 +38,14 @@ export type Ancestry =
   | "source-unavailable"
   | "history-incomplete";
 
-async function readGit(cwd: string, args: string[], absentCode?: number): Promise<string | null> {
+async function readGit(cwd: string, args: string[], absentCode?: number, maxBuffer = 16 * 1024 * 1024): Promise<string | null> {
   try {
     const pathspec = args[0] === "check-ignore" ? [] : ["--literal-pathspecs"];
     const { stdout } = await runFile("git", [...gitOptions, ...pathspec, ...args], {
       cwd,
       env: gitInspectionEnvironment(cwd),
       encoding: "buffer",
-      maxBuffer: 16 * 1024 * 1024,
+      maxBuffer,
       timeout: 15_000,
       windowsHide: true,
     });
@@ -55,14 +58,33 @@ async function readGit(cwd: string, args: string[], absentCode?: number): Promis
   }
 }
 
-async function requireGit(cwd: string, args: string[]): Promise<string> {
-  const output = await readGit(cwd, args);
+async function requireGit(cwd: string, args: string[], maxBuffer?: number): Promise<string> {
+  const output = await readGit(cwd, args, undefined, maxBuffer);
   if (output === null) throw new GitInspectionError("Git output is unavailable");
   return output;
 }
 
 function removeLineEnd(output: string): string {
   return output.replace(/\r?\n$/, "");
+}
+
+function parsePathNames(output: string): string[] {
+  if (!output) return [];
+  if (!output.endsWith("\0")) throw new GitInspectionError("Incomplete Git path output");
+  return output.slice(0, -1).split("\0").map((name) => {
+    if (!repoPathSchema.safeParse(name).success) throw new GitInspectionError("Git returned an unsupported repository path");
+    return name;
+  });
+}
+
+async function diffPaths(root: string, base: string, target: string, filters: string[]): Promise<string[]> {
+  gitObjectIdSchema.parse(base);
+  gitObjectIdSchema.parse(target);
+  const names = await requireGit(root, [
+    "diff-tree", "-r", "--no-commit-id", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
+    ...filters, "--name-only", "-z", `${base}^{commit}`, `${target}^{commit}`, "--",
+  ]);
+  return parsePathNames(names).sort();
 }
 
 function parseStatus(output: string): GitChange[] {
@@ -120,6 +142,12 @@ export class GitRepository {
     return !tracked && await readGit(this.root, ["check-ignore", "-q", "--", `${path}/`], 1) !== null;
   }
 
+  async ignoresUntrackedPath(repoPath: string): Promise<boolean> {
+    const path = repoPathSchema.parse(repoPath);
+    const tracked = await requireGit(this.root, ["ls-files", "-z", "--", path]);
+    return !tracked && await readGit(this.root, ["check-ignore", "-q", "--", `./${path}`], 1) !== null;
+  }
+
   async #readCheckout() {
     const head = removeLineEnd(await requireGit(this.root, ["rev-parse", "--verify", "HEAD^{commit}"]));
     const branch = await readGit(this.root, ["symbolic-ref", "--quiet", "--short", "HEAD"], 1);
@@ -151,6 +179,18 @@ export class GitRepository {
     return { kind: "missing", path };
   }
 
+  async readBlobText(blob: string, maxBytes: number): Promise<{ kind: "text"; text: string } | { kind: "oversized" }> {
+    gitObjectIdSchema.parse(blob);
+    if (removeLineEnd(await requireGit(this.root, ["cat-file", "-t", blob])) !== "blob") {
+      throw new GitInspectionError("Expected a Git blob");
+    }
+    const size = removeLineEnd(await requireGit(this.root, ["cat-file", "-s", blob]));
+    if (!/^\d+$/u.test(size)) throw new GitInspectionError("Invalid Git blob size");
+    if (Number(size) > maxBytes) return { kind: "oversized" };
+    const text = await requireGit(this.root, ["cat-file", "blob", blob], maxBytes);
+    return { kind: "text", text };
+  }
+
   async snapshot(repoPaths: readonly string[] = []): Promise<GitSnapshot> {
     const paths = [...new Set(repoPaths.map((path) => repoPathSchema.parse(path)))];
     const start = await this.#readCheckout();
@@ -173,13 +213,90 @@ export class GitRepository {
     return { checkout: start.checkout, changes, dirtyPaths, files };
   }
 
+  async inspectContributionRange(
+    base: string, tip: string, repoPaths: readonly string[],
+  ): Promise<ContributionEditObservation> {
+    const baseHead = gitObjectIdSchema.parse(base);
+    const head = gitObjectIdSchema.parse(tip);
+    const scope = new Set(repoPaths.map((path) => repoPathSchema.parse(path)));
+    const observation: ContributionEditObservation = {
+      checkout: { head: null, worktreeState: "unknown" },
+      commitCount: null, changedPaths: [], reason: "RANGE_UNAVAILABLE",
+    };
+    try {
+      const start = await this.#readCheckout();
+      observation.checkout = start.checkout;
+      const ancestry = await this.compare(baseHead, head);
+      if (ancestry === "same") return { ...observation, commitCount: 0, reason: "RANGE_EMPTY" };
+      if (ancestry === "target-not-descendant") return { ...observation, reason: "RANGE_NOT_LINEAR" };
+      if (ancestry !== "descendant") return observation;
+
+      const log = await requireGit(this.root, [
+        "log", "--topo-order", "--no-color", "--no-notes", "--no-show-signature",
+        "-z", "--format=%H%x00%P%x00%an%x00%ae", `${baseHead}..${head}`, "--",
+      ]);
+      const fields = log.slice(0, -1).split("\0");
+      if (!log.endsWith("\0") || fields.length % 4 !== 0) return observation;
+      observation.commitCount = fields.length / 4;
+      const commits: Array<{ commit: string; parent: string }> = [];
+      const authors = new Set<string>();
+      let expected = head;
+      for (let index = 0; index < fields.length; index += 4) {
+        const [commit, parent, author, email] = fields.slice(index, index + 4);
+        if (commit !== expected || !parent || !gitObjectIdSchema.safeParse(parent).success) {
+          return { ...observation, reason: "RANGE_NOT_LINEAR" };
+        }
+        commits.push({ commit, parent });
+        authors.add(JSON.stringify([author, email]));
+        expected = parent;
+      }
+      if (expected !== baseHead) return observation;
+
+      const changed = new Set<string>();
+      for (const { commit, parent } of commits) {
+        const names = await requireGit(this.root, [
+          "diff-tree", "-r", "--no-commit-id", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
+          "--name-only", "-z", parent, commit, "--",
+        ]);
+        for (const name of parsePathNames(names)) changed.add(name);
+      }
+      observation.changedPaths = [...changed].sort();
+      const end = await this.#readCheckout();
+      observation.checkout = end.checkout;
+      if (start.checkout.head !== head || end.checkout.head !== head ||
+          start.checkout.branch !== end.checkout.branch || start.status !== end.status) {
+        return { ...observation, reason: "CHECKOUT_CHANGED" };
+      }
+      if (end.checkout.worktreeState !== "clean") return { ...observation, reason: "CHECKOUT_DIRTY" };
+      if (authors.size !== 1) return { ...observation, reason: "RANGE_MIXED_AUTHORS" };
+      if (changed.size === 0) return { ...observation, reason: "RANGE_EMPTY" };
+      if (scope.size !== changed.size || [...changed].some((path) => !scope.has(path))) {
+        return { ...observation, reason: "PATH_SCOPE_MISMATCH" };
+      }
+      return { ...observation, reason: "RANGE_CONFIRMED" };
+    } catch (error) {
+      if (error instanceof GitInspectionError) return observation;
+      throw error;
+    }
+  }
+
+  /** List paths present only at the receiving endpoint, including rename destinations. */
+  async inspectNewPaths(base: string, target: string): Promise<string[]> {
+    return diffPaths(this.root, base, target, ["--diff-filter=A"]);
+  }
+
+  /** List literal paths changed between the committed trees, treating renames as delete and add. */
+  async inspectChangedPaths(base: string, target: string): Promise<string[]> {
+    return diffPaths(this.root, base, target, []);
+  }
+
   async compare(sourceHead: string, targetHead: string): Promise<Ancestry> {
     gitObjectIdSchema.parse(sourceHead);
     gitObjectIdSchema.parse(targetHead);
     const source = await readGit(this.root, ["rev-parse", "--verify", "--quiet", `${sourceHead}^{commit}`], 1);
     if (source === null || removeLineEnd(source) !== sourceHead) return "source-unavailable";
-    const target = await requireGit(this.root, ["rev-parse", "--verify", `${targetHead}^{commit}`]);
-    if (removeLineEnd(target) !== targetHead) throw new GitInspectionError("Target is not a Git commit");
+    const target = await readGit(this.root, ["rev-parse", "--verify", "--quiet", `${targetHead}^{commit}`], 1);
+    if (target === null || removeLineEnd(target) !== targetHead) throw new GitTargetUnavailableError("Target is not a Git commit");
     if (sourceHead === targetHead) return "same";
     const ancestor = await readGit(this.root, ["merge-base", "--is-ancestor", sourceHead, targetHead], 1);
     if (ancestor !== null) return "descendant";

@@ -133,3 +133,5 @@ export function verifyClaims(checkpoint: Checkpoint, ctx: VerificationContext): 
 }
 
 export { groupChecks, receivingAttempt } from "./reconcile.js";
+
+export { classifyDependencyChanges, parseDependencyManifest } from "./dependency-delta.js";
