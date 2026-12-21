@@ -10,6 +10,7 @@ const runFile = promisify(execFile);
 const gitOptions = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 
 export class GitInspectionError extends Error {}
+export class GitTargetUnavailableError extends GitInspectionError {}
 
 export type GitChange = {
   path: string;
@@ -37,14 +38,14 @@ export type Ancestry =
   | "source-unavailable"
   | "history-incomplete";
 
-async function readGit(cwd: string, args: string[], absentCode?: number): Promise<string | null> {
+async function readGit(cwd: string, args: string[], absentCode?: number, maxBuffer = 16 * 1024 * 1024): Promise<string | null> {
   try {
     const pathspec = args[0] === "check-ignore" ? [] : ["--literal-pathspecs"];
     const { stdout } = await runFile("git", [...gitOptions, ...pathspec, ...args], {
       cwd,
       env: gitInspectionEnvironment(cwd),
       encoding: "buffer",
-      maxBuffer: 16 * 1024 * 1024,
+      maxBuffer,
       timeout: 15_000,
       windowsHide: true,
     });
@@ -57,8 +58,8 @@ async function readGit(cwd: string, args: string[], absentCode?: number): Promis
   }
 }
 
-async function requireGit(cwd: string, args: string[]): Promise<string> {
-  const output = await readGit(cwd, args);
+async function requireGit(cwd: string, args: string[], maxBuffer?: number): Promise<string> {
+  const output = await readGit(cwd, args, undefined, maxBuffer);
   if (output === null) throw new GitInspectionError("Git output is unavailable");
   return output;
 }
@@ -74,6 +75,16 @@ function parsePathNames(output: string): string[] {
     if (!repoPathSchema.safeParse(name).success) throw new GitInspectionError("Git returned an unsupported repository path");
     return name;
   });
+}
+
+async function diffPaths(root: string, base: string, target: string, filters: string[]): Promise<string[]> {
+  gitObjectIdSchema.parse(base);
+  gitObjectIdSchema.parse(target);
+  const names = await requireGit(root, [
+    "diff-tree", "-r", "--no-commit-id", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
+    ...filters, "--name-only", "-z", `${base}^{commit}`, `${target}^{commit}`, "--",
+  ]);
+  return parsePathNames(names).sort();
 }
 
 function parseStatus(output: string): GitChange[] {
@@ -131,6 +142,12 @@ export class GitRepository {
     return !tracked && await readGit(this.root, ["check-ignore", "-q", "--", `${path}/`], 1) !== null;
   }
 
+  async ignoresUntrackedPath(repoPath: string): Promise<boolean> {
+    const path = repoPathSchema.parse(repoPath);
+    const tracked = await requireGit(this.root, ["ls-files", "-z", "--", path]);
+    return !tracked && await readGit(this.root, ["check-ignore", "-q", "--", `./${path}`], 1) !== null;
+  }
+
   async #readCheckout() {
     const head = removeLineEnd(await requireGit(this.root, ["rev-parse", "--verify", "HEAD^{commit}"]));
     const branch = await readGit(this.root, ["symbolic-ref", "--quiet", "--short", "HEAD"], 1);
@@ -160,6 +177,18 @@ export class GitRepository {
       return { kind: "unsupported", path, mode };
     }
     return { kind: "missing", path };
+  }
+
+  async readBlobText(blob: string, maxBytes: number): Promise<{ kind: "text"; text: string } | { kind: "oversized" }> {
+    gitObjectIdSchema.parse(blob);
+    if (removeLineEnd(await requireGit(this.root, ["cat-file", "-t", blob])) !== "blob") {
+      throw new GitInspectionError("Expected a Git blob");
+    }
+    const size = removeLineEnd(await requireGit(this.root, ["cat-file", "-s", blob]));
+    if (!/^\d+$/u.test(size)) throw new GitInspectionError("Invalid Git blob size");
+    if (Number(size) > maxBytes) return { kind: "oversized" };
+    const text = await requireGit(this.root, ["cat-file", "blob", blob], maxBytes);
+    return { kind: "text", text };
   }
 
   async snapshot(repoPaths: readonly string[] = []): Promise<GitSnapshot> {
@@ -253,13 +282,12 @@ export class GitRepository {
 
   /** List paths present only at the receiving endpoint, including rename destinations. */
   async inspectNewPaths(base: string, target: string): Promise<string[]> {
-    gitObjectIdSchema.parse(base);
-    gitObjectIdSchema.parse(target);
-    const names = await requireGit(this.root, [
-      "diff-tree", "-r", "--no-commit-id", "--no-ext-diff", "--no-renames", "--ignore-submodules=none",
-      "--diff-filter=A", "--name-only", "-z", `${base}^{commit}`, `${target}^{commit}`, "--",
-    ]);
-    return parsePathNames(names).sort();
+    return diffPaths(this.root, base, target, ["--diff-filter=A"]);
+  }
+
+  /** List literal paths changed between the committed trees, treating renames as delete and add. */
+  async inspectChangedPaths(base: string, target: string): Promise<string[]> {
+    return diffPaths(this.root, base, target, []);
   }
 
   async compare(sourceHead: string, targetHead: string): Promise<Ancestry> {
@@ -267,8 +295,8 @@ export class GitRepository {
     gitObjectIdSchema.parse(targetHead);
     const source = await readGit(this.root, ["rev-parse", "--verify", "--quiet", `${sourceHead}^{commit}`], 1);
     if (source === null || removeLineEnd(source) !== sourceHead) return "source-unavailable";
-    const target = await requireGit(this.root, ["rev-parse", "--verify", `${targetHead}^{commit}`]);
-    if (removeLineEnd(target) !== targetHead) throw new GitInspectionError("Target is not a Git commit");
+    const target = await readGit(this.root, ["rev-parse", "--verify", "--quiet", `${targetHead}^{commit}`], 1);
+    if (target === null || removeLineEnd(target) !== targetHead) throw new GitTargetUnavailableError("Target is not a Git commit");
     if (sourceHead === targetHead) return "same";
     const ancestor = await readGit(this.root, ["merge-base", "--is-ancestor", sourceHead, targetHead], 1);
     if (ancestor !== null) return "descendant";
