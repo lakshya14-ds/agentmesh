@@ -6,9 +6,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import invalidVersionRaw from "../../../packages/contracts/fixtures/v1/report.invalid-version.json?raw";
 import missingEvidenceRaw from "../../../packages/contracts/fixtures/v1/report.missing-evidence.json?raw";
+import contributionReceiptRaw from "../../../packages/contracts/fixtures/contribution/v1/receipt.valid.json?raw";
 import reconciliationRaw from "../../../packages/contracts/fixtures/reconciliation/v1/report.valid.json?raw";
 import validReportRaw from "../../../packages/contracts/fixtures/v1/report.valid.json?raw";
 import p1ReportRaw from "../../../bench/inputs/P1-report.json?raw";
+import type { ContributionReceipt, ReconciliationReport } from "@agentmesh/contracts";
 import { App } from "../src/App.js";
 import { MAX_REPORT_BYTES } from "../src/report-loader.js";
 
@@ -332,5 +334,203 @@ describe("AgentMesh report viewer", () => {
     expect(
       within(detailPanel).getByText("Rerun the approved named check on the receiving checkout."),
     ).toBeInTheDocument();
+  });
+
+  it("imports the golden contribution receipt, separates evidence layers, answers all five task questions, and supports keyboard focus return", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.upload(getFileInput(), makeJsonFile(contributionReceiptRaw, "receipt.valid.json"));
+
+    expect(await screen.findByRole("heading", { name: "Seat-policy correction (fixture)" })).toBeInTheDocument();
+    expect(screen.getByText("receipt.valid.json")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/Imported contribution receipt receipt\.valid\.json with 3 records/i);
+
+    // Overview lists all declared tool/role pairs and Unknown summary immediately.
+    expect(screen.getByText("codex · implement")).toBeInTheDocument();
+    expect(screen.getByText("antigravity · review")).toBeInTheDocument();
+    expect(screen.getByText("muse · check-run")).toBeInTheDocument();
+    const unknownsSection = screen.getByRole("region", { name: "Unknown contributions & fields" });
+    expect(within(unknownsSection).getByText(/current applicability/i)).toBeInTheDocument();
+    expect(within(unknownsSection).getByText(/review scope & worktree state/i)).toBeInTheDocument();
+
+    // 1. Inspect implement record via keyboard (Enter) -> separate Operator declaration vs Git observation.
+    const editRow = screen.getByRole("button", { name: /cr-edit-fixture/i });
+    editRow.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("heading", { name: "Contribution details" })).toHaveFocus();
+
+    let detailPanel = document.getElementById("contribution-detail-panel")!;
+    const operatorDecl = within(detailPanel).getByRole("region", { name: "Operator declaration" });
+    const gitObs = within(detailPanel).getByRole("region", { name: "Git observation" });
+    expect(within(operatorDecl).getByText("codex")).toBeInTheDocument();
+    expect(within(operatorDecl).getByText("implement")).toBeInTheDocument();
+    expect(within(operatorDecl).getByText("Declared (--single-writer)")).toBeInTheDocument();
+    expect(within(operatorDecl).getByText("src/seat-policy.ts")).toBeInTheDocument();
+    expect(within(gitObs).getByText("RANGE_CONFIRMED")).toBeInTheDocument();
+    expect(within(gitObs).getByText("1 commit")).toBeInTheDocument();
+    expect(within(gitObs).getByText("src/seat-policy.ts")).toBeInTheDocument();
+    expect(within(gitObs).getByText(/does not identify which tool wrote the edits/i)).toBeInTheDocument();
+
+    // Return via Back button -> focus returns to row.
+    await user.click(within(detailPanel).getByRole("button", { name: "Back to contributions" }));
+    expect(editRow).toHaveFocus();
+
+    // 2. Inspect review record -> rendered as a review action pinned to atHead.
+    const reviewRow = screen.getByRole("button", { name: /cr-review-fixture/i });
+    reviewRow.focus();
+    await user.keyboard(" ");
+    detailPanel = document.getElementById("contribution-detail-panel")!;
+    expect(within(detailPanel).getByText("Review action: inspected")).toBeInTheDocument();
+    expect(within(detailPanel).getByText("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")).toBeInTheDocument();
+    expect(within(detailPanel).getByText(/no observed code changes, no path-level approval/i)).toBeInTheDocument();
+    expect(within(detailPanel).queryByText("Applicable")).not.toBeInTheDocument();
+
+    // Return via Escape -> focus returns to review row.
+    await user.keyboard("{Escape}");
+    expect(reviewRow).toHaveFocus();
+
+    // 3. Inspect check-run record -> joined by receiptId, historical outcome separated from Unknown applicability.
+    const checkRow = screen.getByRole("button", { name: /cr-check-fixture/i });
+    await user.click(checkRow);
+    detailPanel = document.getElementById("contribution-detail-panel")!;
+    const historical = within(detailPanel).getByRole("region", { name: "Historical check outcome" });
+    const applicability = within(detailPanel).getByRole("region", { name: "Current checkout applicability" });
+    expect(within(historical).getByText("unit")).toBeInTheDocument();
+    expect(within(historical).getByText("passed")).toBeInTheDocument();
+    expect(within(historical).getByText("cccccccc-0000-4000-8000-ffffffffffff")).toBeInTheDocument();
+    expect(within(applicability).getByText("Applicability Unknown")).toBeInTheDocument();
+    expect(within(applicability).getByText(/Not included in a standalone contribution receipt/i)).toBeInTheDocument();
+  });
+
+  it("links an existing verify or reconciliation report for current applicability and recovers from a bad attachment", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.upload(getFileInput(), makeJsonFile(contributionReceiptRaw, "receipt.valid.json"));
+    expect(await screen.findByRole("heading", { name: "Seat-policy correction (fixture)" })).toBeInTheDocument();
+
+    const attachInput = screen.getByLabelText("Attach verifier report JSON file");
+
+    // Bad attachment (another contribution receipt) leaves primary receipt intact.
+    await user.upload(attachInput, makeJsonFile(contributionReceiptRaw, "wrong-kind.json"));
+    expect(await screen.findByText("Expected a verify or reconciliation report")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Seat-policy correction (fixture)" })).toBeInTheDocument();
+
+    // Attach matching verify report referencing the check receiptId.
+    const verifyReport = JSON.parse(validReportRaw) as VerifyReport;
+    verifyReport.checkpointId = "ckpt-fixture-01";
+    verifyReport.results[1]!.supportingEvidenceIds = ["cccccccc-0000-4000-8000-ffffffffffff"];
+    await user.upload(attachInput, makeJsonFile(JSON.stringify(verifyReport), "verify.json"));
+
+    expect(await screen.findByText(/Matched checkpoint IDs: ckpt-fixture-01/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /cr-check-fixture/i }));
+    const applicability = within(document.getElementById("contribution-detail-panel")!).getByRole(
+      "region",
+      { name: "Current checkout applicability" },
+    );
+    expect(within(applicability).getByText("Needs Fresh Check")).toBeInTheDocument();
+    expect(within(applicability).getByText("TEST_COMMIT_CHANGED")).toBeInTheDocument();
+    expect(
+      within(applicability).getByText(/Rerun the approved unit check on the receiving checkout/i),
+    ).toBeInTheDocument();
+
+    // Replace with a reconciliation report referencing the same receiptId in receivingAttempt.
+    const reconReport = JSON.parse(reconciliationRaw) as ReconciliationReport;
+    if (reconReport.receivingAttempt && "receipt" in reconReport.receivingAttempt) {
+      reconReport.receivingAttempt.receipt.id = "cccccccc-0000-4000-8000-ffffffffffff";
+    }
+    await user.upload(attachInput, makeJsonFile(JSON.stringify(reconReport), "reconcile.json"));
+    expect(await within(applicability).findByText(/TEST_PASS_MATCHED/i)).toBeInTheDocument();
+    expect(within(applicability).getByText(/Warning: neither source checkpoint/i)).toBeInTheDocument();
+
+    // Clear attachment returns applicability to Unknown.
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    expect(within(applicability).getByText("Applicability Unknown")).toBeInTheDocument();
+  });
+
+  it("rejects invalid contribution references, recovers to all three formats, and renders Unknown/mismatch states", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Invalid dangling receiptId rejected with clear diagnostic.
+    const bad = JSON.parse(contributionReceiptRaw) as ContributionReceipt;
+    bad.records = bad.records.map((record) =>
+      record.role === "check-run" ? { ...record, receiptId: "dangling-receipt" } : record,
+    );
+    await user.upload(getFileInput(), makeJsonFile(JSON.stringify(bad), "bad-ref.json"));
+    expect(await screen.findByRole("heading", { name: "Report failed v1 schema validation" })).toBeInTheDocument();
+    expect(screen.getByText("records[2].receiptId")).toBeInTheDocument();
+
+    // Recover to verify report.
+    await user.upload(getFileInput(), makeJsonFile(validReportRaw, "verify.json"));
+    expect(await screen.findByRole("heading", { name: "Resume the limit change" })).toBeInTheDocument();
+
+    // Switch to AM-17 reconciliation report.
+    await user.upload(getFileInput(), makeJsonFile(reconciliationRaw, "reconcile.json"));
+    expect(await screen.findByRole("heading", { name: "Reconciliation review" })).toBeInTheDocument();
+
+    // Switch to valid contribution receipt with path mismatch and Unknown attribution + spawn-error.
+    const unknownReceipt = JSON.parse(contributionReceiptRaw) as ContributionReceipt;
+    const edit = unknownReceipt.records[0]!;
+    if (edit.role === "implement") {
+      unknownReceipt.records[0] = {
+        ...edit,
+        singleWriterDeclared: false,
+        attribution: "Unknown",
+        repoPaths: ["src/declared-only.ts"],
+        gitObservation: {
+          ...edit.gitObservation,
+          changedPaths: ["src/observed-only.ts"],
+          reason: "PATH_SCOPE_MISMATCH",
+        },
+      };
+    }
+    unknownReceipt.checkReceipts[0] = {
+      ...unknownReceipt.checkReceipts[0]!,
+      outcome: { status: "spawn-error", exitCode: null },
+      endCheckout: { head: null, worktreeState: "unknown" },
+    };
+
+    await user.upload(getFileInput(), makeJsonFile(JSON.stringify(unknownReceipt), "unknown.json"));
+    expect(await screen.findByRole("heading", { name: "Seat-policy correction (fixture)" })).toBeInTheDocument();
+
+    // Filter to Needs review / Unknown and inspect both records.
+    const filterNav = screen.getByRole("navigation", { name: "Filter contributions by role" });
+    await user.click(within(filterNav).getByRole("button", { name: /Needs review \/ Unknown\s*2/i }));
+    expect(screen.queryByRole("button", { name: /cr-review-fixture/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /cr-edit-fixture/i }));
+    let detailPanel = document.getElementById("contribution-detail-panel")!;
+    const operatorDecl = within(detailPanel).getByRole("region", { name: "Operator declaration" });
+    const gitObs = within(detailPanel).getByRole("region", { name: "Git observation" });
+    expect(within(operatorDecl).getByText("src/declared-only.ts")).toBeInTheDocument();
+    expect(within(gitObs).getByText("PATH_SCOPE_MISMATCH")).toBeInTheDocument();
+    expect(within(gitObs).getByText("Declared only (not observed changed):")).toBeInTheDocument();
+    expect(within(gitObs).getByText("src/declared-only.ts")).toBeInTheDocument();
+    expect(within(gitObs).getByText("Observed only (not in declared scope):")).toBeInTheDocument();
+    expect(within(gitObs).getAllByText("src/observed-only.ts").length).toBeGreaterThanOrEqual(2);
+
+    await user.click(screen.getByRole("button", { name: /cr-check-fixture/i }));
+    detailPanel = document.getElementById("contribution-detail-panel")!;
+    expect(within(detailPanel).getByText("spawn-error")).toBeInTheDocument();
+    expect(within(detailPanel).getByText("None (null)")).toBeInTheDocument();
+    expect(within(detailPanel).getByText(/Attempted invocation/i)).toBeInTheDocument();
+    expect(within(detailPanel).getByText("Unknown receiving checkout")).toBeInTheDocument();
+  });
+
+  it("renders hostile contribution receipt text strictly as plain text with zero injected elements", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const hostileText = `<script>alert("xss")</script> <img src=x onerror="alert(1)">`;
+    const hostileReceipt = JSON.parse(contributionReceiptRaw) as ContributionReceipt;
+    hostileReceipt.task.title = hostileText;
+    hostileReceipt.records[0]!.tool = hostileText;
+
+    await user.upload(getFileInput(), makeJsonFile(JSON.stringify(hostileReceipt), "hostile-receipt.json"));
+    expect(await screen.findByRole("heading", { name: hostileText })).toBeInTheDocument();
+    expect(document.querySelectorAll("script").length).toBe(0);
+    expect(document.querySelectorAll("img").length).toBe(0);
   });
 });

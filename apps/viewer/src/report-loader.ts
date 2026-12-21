@@ -1,16 +1,33 @@
 import {
   CLAIM_STATUS_LABELS,
+  CONTRIBUTION_RECEIPT_VERSION,
+  MAX_CONTRIBUTION_RECEIPT_BYTES,
+  MAX_RECONCILIATION_REPORT_BYTES,
+  RECONCILIATION_REPORT_VERSION,
   SCHEMA_VERSION,
-  verifyReportSchema, reconciliationReportSchema, MAX_RECONCILIATION_REPORT_BYTES, type ReconciliationReport,
+  contributionReceiptSchema,
+  reconciliationReportSchema,
+  verifyReportSchema,
   type ClaimResult,
   type ClaimStatus,
+  type ContributionCheckReceipt,
+  type ContributionEditObservation,
+  type ContributionReceipt,
+  type ContributionRecord,
   type ReasonCode,
+  type ReconciliationReport,
   type VerifyReport,
 } from "@agentmesh/contracts";
 import sampleReportRaw from "../../../packages/contracts/fixtures/v1/report.valid.json?raw";
 
 /** Maximum accepted size for imported local JSON reports (2 MiB / 2,097,152 bytes). */
-export const MAX_REPORT_BYTES = MAX_RECONCILIATION_REPORT_BYTES;
+export const MAX_REPORT_BYTES = Math.min(
+  MAX_RECONCILIATION_REPORT_BYTES,
+  MAX_CONTRIBUTION_RECEIPT_BYTES,
+);
+
+export type LoadedReport = VerifyReport | ReconciliationReport | ContributionReceipt;
+export type VerifierReport = VerifyReport | ReconciliationReport;
 
 export const SAMPLE_REPORT_FILENAME = "report.valid.json";
 
@@ -51,7 +68,7 @@ export interface ReportLoadError {
 }
 
 export type ReportLoadResult =
-  | { ok: true; report: VerifyReport | ReconciliationReport; origin: ReportOrigin }
+  | { ok: true; report: LoadedReport; origin: ReportOrigin }
   | { ok: false; error: ReportLoadError };
 
 function formatBytes(bytes: number): string {
@@ -117,7 +134,7 @@ function oversizedError(fileName: string | undefined, sizeBytes: number): Report
     kind: "oversized",
     title: "Report file exceeds the 2 MB limit",
     message: `The selected file is ${formatBytes(sizeBytes)}, which exceeds the ${formatBytes(MAX_REPORT_BYTES)} import limit.`,
-    guidance: "The file was not read into memory. Choose a verification or reconciliation report within the import limit.",
+    guidance: "The file was not read into memory. Choose a verification report, reconciliation report, or contribution receipt within the import limit.",
     fileName,
     sizeBytes,
     issues: [
@@ -130,8 +147,8 @@ function oversizedError(fileName: string | undefined, sizeBytes: number): Report
 }
 
 /**
- * Validate unknown JSON with the verification or reconciliation contract.
- * Uses the same path for bundled samples and
+ * Validate unknown JSON with the verification report, reconciliation report,
+ * or contribution receipt contract. Uses the same path for bundled samples and
  * imported local files. Never returns partial report data.
  */
 export function parseReportJson(rawText: string, origin: ReportOrigin): ReportLoadResult {
@@ -159,7 +176,30 @@ export function parseReportJson(rawText: string, origin: ReportOrigin): ReportLo
     };
   }
 
-  const schema = isPlainObject(parsed) && parsed.kind === "reconciliation-report" ? reconciliationReportSchema : verifyReportSchema;
+  const parsedKind = isPlainObject(parsed) ? parsed.kind : undefined;
+  const schema =
+    parsedKind === "reconciliation-report"
+      ? reconciliationReportSchema
+      : parsedKind === "contribution-receipt"
+        ? contributionReceiptSchema
+        : verifyReportSchema;
+  const expectedVersion =
+    parsedKind === "reconciliation-report"
+      ? RECONCILIATION_REPORT_VERSION
+      : parsedKind === "contribution-receipt"
+        ? CONTRIBUTION_RECEIPT_VERSION
+        : SCHEMA_VERSION;
+  const formatLabel =
+    parsedKind === "reconciliation-report"
+      ? "reconciliation report"
+      : parsedKind === "contribution-receipt"
+        ? "contribution receipt"
+        : "verify report";
+  const regenerateHint =
+    parsedKind === "contribution-receipt"
+      ? "Regenerate the receipt with `agentmesh contribution export` and import it again."
+      : "Regenerate the report with the corresponding AgentMesh verify or reconcile command and import it again.";
+
   const validation = schema.safeParse(parsed, { jitless: true });
   if (validation.success) {
     return { ok: true, report: validation.data, origin };
@@ -170,7 +210,7 @@ export function parseReportJson(rawText: string, origin: ReportOrigin): ReportLo
     message: issue.message,
   }));
 
-  if (isPlainObject(parsed) && "schemaVersion" in parsed && parsed.schemaVersion !== SCHEMA_VERSION) {
+  if (isPlainObject(parsed) && "schemaVersion" in parsed && parsed.schemaVersion !== expectedVersion) {
     const found =
       typeof parsed.schemaVersion === "string" ||
       typeof parsed.schemaVersion === "number" ||
@@ -183,13 +223,13 @@ export function parseReportJson(rawText: string, origin: ReportOrigin): ReportLo
       error: {
         kind: "unsupported-version",
         title: "Unsupported report schema version",
-        message: `Found schemaVersion ${found}, but this viewer supports schemaVersion ${SCHEMA_VERSION} only.`,
+        message: `Found schemaVersion ${found}, but this viewer supports schemaVersion ${expectedVersion} only.`,
         guidance: "Preserve the original file for future migration or generate a v1 report with the current AgentMesh CLI.",
         ...ctx,
         issues: [
           {
             path: "schemaVersion",
-            message: `Expected literal ${SCHEMA_VERSION}, received ${found}.`,
+            message: `Expected literal ${expectedVersion}, received ${found}.`,
           },
           ...issues.filter((issue) => issue.path !== "schemaVersion"),
         ],
@@ -211,8 +251,8 @@ export function parseReportJson(rawText: string, origin: ReportOrigin): ReportLo
       error: {
         kind: "missing-field",
         title: "Missing required report field",
-        message: `The report is missing required field "${missingPath}".`,
-        guidance: "Regenerate the report with the corresponding AgentMesh verify or reconcile command and import it again.",
+        message: `The ${formatLabel} is missing required field "${missingPath}".`,
+        guidance: regenerateHint,
         ...ctx,
         issues,
       },
@@ -227,8 +267,8 @@ export function parseReportJson(rawText: string, origin: ReportOrigin): ReportLo
       title: "Report failed v1 schema validation",
       message: firstIssue
         ? `Invalid value at "${firstIssue.path}": ${firstIssue.message}`
-        : "The JSON structure does not match the AgentMesh v1 verify report contract.",
-      guidance: "Choose a valid v1 JSON report generated by AgentMesh, or load the bundled sample report to verify the viewer.",
+        : `The JSON structure does not match the AgentMesh v1 ${formatLabel} contract.`,
+      guidance: `Choose a valid v1 ${formatLabel} JSON generated by AgentMesh, or load the bundled sample report to verify the viewer.`,
       ...ctx,
       issues,
     },
@@ -369,4 +409,354 @@ export function describeReasonCode(
     case "SNAPSHOT_CHANGED":
       return "The Git checkout changed while the check was running, so the receipt cannot prove a stable pass.";
   }
+}
+
+export function describeContributionRangeReason(
+  reason: ContributionEditObservation["reason"],
+): string {
+  switch (reason) {
+    case "RANGE_CONFIRMED":
+      return "Git observed a linear commit range with consistent author metadata on a clean matching checkout and exact repo-relative path scope. Author metadata shows consistency only; it does not identify which tool wrote the edits.";
+    case "RANGE_UNAVAILABLE":
+      return "Git could not read or confirm the requested commit range or checkout state.";
+    case "RANGE_NOT_LINEAR":
+      return "The range is not a linear parent chain ending at the declared head (for example, a merge commit, earlier commit, or divergent history).";
+    case "RANGE_MIXED_AUTHORS":
+      return "Multiple distinct Git author identities appear in the commit range, so edit attribution stays Unknown.";
+    case "RANGE_EMPTY":
+      return "No commits or no changed files were observed between base and head.";
+    case "CHECKOUT_CHANGED":
+      return "The selected checkout HEAD, branch, or status did not match the declared head commit or changed during inspection.";
+    case "CHECKOUT_DIRTY":
+      return "The selected checkout had local uncommitted changes when inspected, so edit attribution stays Unknown.";
+    case "PATH_SCOPE_MISMATCH":
+      return "The paths Git observed in the commit range do not exactly match the declared repo-relative path scope.";
+  }
+}
+
+export function joinContributionChecks(
+  receipt: ContributionReceipt,
+): Map<string, ContributionCheckReceipt> {
+  const joined = new Map<string, ContributionCheckReceipt>();
+  for (const checkReceipt of receipt.checkReceipts) {
+    joined.set(checkReceipt.receiptId, checkReceipt);
+  }
+  return joined;
+}
+
+export interface VerifierClaimMatch {
+  sourceKind: "verify" | "reconciliation";
+  label: string;
+  checkpointId: string;
+  checkpointLinked: boolean;
+  claimId: string;
+  status: ClaimStatus;
+  reasonCode: ReasonCode;
+  additionalReasonCodes?: readonly ReasonCode[] | undefined;
+  targetCheckout: VerifyReport["targetCheckout"];
+  nextAction?: string | undefined;
+}
+
+export interface VerifierAttemptMatch {
+  sourceKind: "reconciliation";
+  reasonCode: ReasonCode;
+  targetCheckout: ReconciliationReport["targetCheckout"];
+  matchedCheckpoints: readonly ("left" | "right")[];
+  outcomeStatus?: ContributionCheckReceipt["outcome"]["status"] | undefined;
+}
+
+export interface ContributionVerifierMatch {
+  reportKind: "verify" | "reconciliation";
+  reportOrigin: ReportOrigin;
+  targetCheckout: VerifyReport["targetCheckout"];
+  linkedCheckpointIds: string[];
+  unmatchedReportCheckpointIds: string[];
+  byReceiptId: Map<
+    string,
+    {
+      claims: VerifierClaimMatch[];
+      attempt?: VerifierAttemptMatch | undefined;
+    }
+  >;
+}
+
+/**
+ * Look up existing producer verifier verdicts for each receiptId in a
+ * contribution receipt. Never synthesizes or recomputes a claim status.
+ */
+export function matchVerifierReport(
+  receipt: ContributionReceipt,
+  verifierReport: VerifierReport,
+  reportOrigin: ReportOrigin,
+): ContributionVerifierMatch {
+  const knownCheckpoints = new Set(receipt.checkpointIds);
+  const byReceiptId = new Map<
+    string,
+    { claims: VerifierClaimMatch[]; attempt?: VerifierAttemptMatch | undefined }
+  >();
+  for (const check of receipt.checkReceipts) {
+    byReceiptId.set(check.receiptId, { claims: [] });
+  }
+
+  if ("kind" in verifierReport) {
+    const slots = ["left", "right"] as const;
+    const matchedCheckpoints: ("left" | "right")[] = [];
+    const linkedCheckpointIds: string[] = [];
+    const unmatchedReportCheckpointIds: string[] = [];
+
+    for (const slot of slots) {
+      const source = verifierReport.sources[slot];
+      const isLinked = knownCheckpoints.has(source.checkpointId);
+      if (isLinked) {
+        matchedCheckpoints.push(slot);
+        if (!linkedCheckpointIds.includes(source.checkpointId)) {
+          linkedCheckpointIds.push(source.checkpointId);
+        }
+      } else if (!unmatchedReportCheckpointIds.includes(source.checkpointId)) {
+        unmatchedReportCheckpointIds.push(source.checkpointId);
+      }
+
+      for (const { result } of source.results) {
+        for (const evidenceId of result.supportingEvidenceIds) {
+          const entry = byReceiptId.get(evidenceId);
+          if (!entry) continue;
+          entry.claims.push({
+            sourceKind: "reconciliation",
+            label: `${slot} source (${source.authoringAgent})`,
+            checkpointId: source.checkpointId,
+            checkpointLinked: isLinked,
+            claimId: result.claimId,
+            status: result.status,
+            reasonCode: result.reasonCode,
+            additionalReasonCodes: result.additionalReasonCodes,
+            targetCheckout: verifierReport.targetCheckout,
+            nextAction: result.nextAction,
+          });
+        }
+      }
+    }
+
+    const attempt = verifierReport.receivingAttempt;
+    if (attempt) {
+      const attemptId = "receipt" in attempt ? attempt.receipt.id : attempt.receiptId;
+      const entry = byReceiptId.get(attemptId);
+      if (entry) {
+        entry.attempt = {
+          sourceKind: "reconciliation",
+          reasonCode: attempt.reasonCode,
+          targetCheckout: verifierReport.targetCheckout,
+          matchedCheckpoints,
+          outcomeStatus: "receipt" in attempt ? attempt.receipt.outcome.status : undefined,
+        };
+      }
+    }
+
+    return {
+      reportKind: "reconciliation",
+      reportOrigin,
+      targetCheckout: verifierReport.targetCheckout,
+      linkedCheckpointIds,
+      unmatchedReportCheckpointIds,
+      byReceiptId,
+    };
+  }
+
+  const isLinked = knownCheckpoints.has(verifierReport.checkpointId);
+  for (const result of verifierReport.results) {
+    for (const evidenceId of result.supportingEvidenceIds) {
+      const entry = byReceiptId.get(evidenceId);
+      if (!entry) continue;
+      entry.claims.push({
+        sourceKind: "verify",
+        label: `verify report (${verifierReport.checkpointId})`,
+        checkpointId: verifierReport.checkpointId,
+        checkpointLinked: isLinked,
+        claimId: result.claimId,
+        status: result.status,
+        reasonCode: result.reasonCode,
+        additionalReasonCodes: result.additionalReasonCodes,
+        targetCheckout: verifierReport.targetCheckout,
+        nextAction: result.nextAction,
+      });
+    }
+  }
+
+  return {
+    reportKind: "verify",
+    reportOrigin,
+    targetCheckout: verifierReport.targetCheckout,
+    linkedCheckpointIds: isLinked ? [verifierReport.checkpointId] : [],
+    unmatchedReportCheckpointIds: isLinked ? [] : [verifierReport.checkpointId],
+    byReceiptId,
+  };
+}
+
+export interface ContributionUnknownItem {
+  recordId?: string | undefined;
+  field: string;
+  reason: string;
+}
+
+export function isRecordUnknown(
+  record: ContributionRecord,
+  checkMap: Map<string, ContributionCheckReceipt>,
+  verifierMatch: ContributionVerifierMatch | null,
+): boolean {
+  if (record.role === "implement") {
+    return (
+      record.attribution === "Unknown" ||
+      record.gitObservation.commitCount === null ||
+      record.gitObservation.checkout.head === null ||
+      record.gitObservation.checkout.worktreeState !== "clean"
+    );
+  }
+  if (record.role === "review") {
+    return false;
+  }
+  const check = checkMap.get(record.receiptId);
+  if (!check) return true;
+  if (
+    check.outcome.status !== "passed" ||
+    check.endCheckout.head === null ||
+    check.endCheckout.worktreeState !== "clean" ||
+    check.startCheckout.worktreeState !== "clean" ||
+    check.startCheckout.head !== check.endCheckout.head
+  ) {
+    return true;
+  }
+  const match = verifierMatch?.byReceiptId.get(record.receiptId);
+  return !match || (match.claims.length === 0 && !match.attempt);
+}
+
+/**
+ * Summarize every Unknown contribution, missing/unobserved field, and
+ * unadjudicated applicability state with an explicit reason.
+ */
+export function getContributionUnknowns(
+  receipt: ContributionReceipt,
+  verifierMatch: ContributionVerifierMatch | null = null,
+): ContributionUnknownItem[] {
+  const items: ContributionUnknownItem[] = [];
+  const checkMap = joinContributionChecks(receipt);
+
+  if (receipt.records.length === 0) {
+    items.push({
+      field: "records",
+      reason: "No contribution records are present in this receipt.",
+    });
+  }
+
+  for (const record of receipt.records) {
+    if (record.role === "implement") {
+      if (record.attribution === "Unknown") {
+        const why =
+          record.gitObservation.reason === "RANGE_CONFIRMED" && !record.singleWriterDeclared
+            ? "Git confirmed the linear range, but the operator did not provide a single-writer declaration (--single-writer)."
+            : `${record.gitObservation.reason}: ${describeContributionRangeReason(record.gitObservation.reason)}`;
+        items.push({
+          recordId: record.id,
+          field: "attribution",
+          reason: why,
+        });
+      }
+      if (record.gitObservation.commitCount === null) {
+        items.push({
+          recordId: record.id,
+          field: "gitObservation.commitCount",
+          reason: `Commit count could not be observed (${record.gitObservation.reason}).`,
+        });
+      }
+      if (record.gitObservation.checkout.head === null) {
+        items.push({
+          recordId: record.id,
+          field: "gitObservation.checkout.head",
+          reason: "Checkout HEAD commit could not be read during Git inspection.",
+        });
+      } else if (!("branch" in record.gitObservation.checkout) || !record.gitObservation.checkout.branch) {
+        items.push({
+          recordId: record.id,
+          field: "gitObservation.checkout.branch",
+          reason: "Branch name was not recorded (detached HEAD or unavailable).",
+        });
+      }
+      if (record.gitObservation.changedPaths.length === 0) {
+        items.push({
+          recordId: record.id,
+          field: "gitObservation.changedPaths",
+          reason: "No changed repo-relative paths were observed in this range.",
+        });
+      }
+    } else if (record.role === "review") {
+      items.push({
+        recordId: record.id,
+        field: "review scope & worktree state",
+        reason: "A review record is an operator-declared action pinned to atHead. It carries no observed code changes, path-level approval, or worktree cleanliness state.",
+      });
+    } else {
+      const check = checkMap.get(record.receiptId);
+      if (!check) {
+        items.push({
+          recordId: record.id,
+          field: "checkReceipt",
+          reason: `Linked receiptId ${record.receiptId} was not found in checkReceipts.`,
+        });
+        continue;
+      }
+      if (check.outcome.status === "spawn-error") {
+        items.push({
+          recordId: record.id,
+          field: "outcome",
+          reason: "Attempted invocation failed before the process started (spawn-error; exit code null).",
+        });
+      } else if (check.outcome.exitCode === null) {
+        items.push({
+          recordId: record.id,
+          field: "outcome.exitCode",
+          reason: `Check ended with status "${check.outcome.status}" and no exit code (null).`,
+        });
+      }
+      if (check.endCheckout.head === null || check.endCheckout.worktreeState === "unknown") {
+        items.push({
+          recordId: record.id,
+          field: "endCheckout",
+          reason: "Post-check Git snapshot was unreadable or unknown.",
+        });
+      }
+      if (check.startCheckout.head !== check.endCheckout.head) {
+        items.push({
+          recordId: record.id,
+          field: "snapshot continuity",
+          reason: "HEAD changed between check start and check end.",
+        });
+      }
+      if (!verifierMatch) {
+        items.push({
+          recordId: record.id,
+          field: "current applicability",
+          reason: "Not included in a standalone contribution receipt. A historical check outcome does not prove applicability on the current checkout without an existing verify or reconcile report.",
+        });
+      } else {
+        const match = verifierMatch.byReceiptId.get(record.receiptId);
+        if (!match || (match.claims.length === 0 && !match.attempt)) {
+          items.push({
+            recordId: record.id,
+            field: "current applicability",
+            reason: `Attached ${verifierMatch.reportKind} report does not reference receiptId ${record.receiptId}.`,
+          });
+        } else if (
+          match.claims.length > 0 &&
+          match.claims.every((claim) => !claim.checkpointLinked) &&
+          !match.attempt
+        ) {
+          items.push({
+            recordId: record.id,
+            field: "checkpoint linkage",
+            reason: `Attached ${verifierMatch.reportKind} report matched receiptId ${record.receiptId}, but its checkpointId is not listed in this receipt's checkpointIds.`,
+          });
+        }
+      }
+    }
+  }
+
+  return items;
 }
