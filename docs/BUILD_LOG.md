@@ -289,3 +289,26 @@ The default branch `am-06-gemini-extraction` points to PR #1 merge commit `3f149
 GitHub reports private visibility and only the owner in the collaborator listing. Signed-out requests to the repository and README pinned at the merge commit both returned HTTP 404. External review still requires an access grant. Development can proceed locally. Video remains deferred.
 
 Start AM-25 with Muse Code and Codex agreeing on the versioned contribution receipt and one golden JSON sample. Distinguish declared tool identity and review actions from Git-observed edits and named-run evidence. Exercise Unknown attribution, dirty or stale evidence, and repeat saves. Antigravity can consume the agreed sample in the viewer. Keep AM-26 and AM-27 dependent on that contract; agree on the shared AM-28 scratch runner before AM-29 and AM-30. AM-31 integrates all six.
+
+## AM-25 · Contribution receipts and three-agent acceptance · Dec 21, 2026 (IST)
+
+Maintainer-approved candidate `cdd01417c33f2a0f874a7352dea2f217eccbbd41` was merged locally as `2f294ffb4fb3e71d470087f54fba87a4703e72b2` on `codex/am25-local-merge`. The merge used the tracked default-branch tip `3f149345244ced96fb0e909f39f04341030478f4` and retained both agent handoff commits. The local default checkout held uncommitted work, so the merge was kept on a separate branch.
+
+The three agents shared one disposable Windows checkout with a spaced path and task `AM25-clamp-regression`. The fixture stayed clean at `d6dc79a5fd9a17dd4b28890748ba26de00e535eb`.
+
+| Contributor | Accepted evidence |
+|---|---|
+| Codex | Implementation record `a43779e8-b492-4823-9bd5-6070587d26a7`. Git confirmed that the range from `e3b585a3fc1096213d47f839a9576d5116b28d85` changed only `src/limit.test.mjs`. The added assertion checks that an input of 12 clamps to 10. |
+| Antigravity | Review record `9f3d5c8f-c9a7-430d-8f77-0e5fa4bc9b00` records the declared `inspected` action at the pinned commit. |
+| Muse | Check record `26c9e062-4aa0-49d3-a394-9920f6821a32` links session-bound receipt `5ab99485-d33f-4669-9718-5fcbff4fa37e`. The guarded `unit` run exited 0 with two tests passing and clean start and end snapshots at the pin. |
+
+The JSON and Markdown exports agreed on the task, roles, commits, observed path and receipt. Chrome imported the final JSON at 1280×800 and 375×812 with zero console errors or warnings and zero external requests. The standalone viewer showed Applicability Unknown. Attaching the verifier report for checkpoint `a3ac92ed-2c1b-4b65-8429-985fffacdbf0` showed Applicable and `TEST_PASS_MATCHED` for the same receipt. After the merge, compiled `verify` reproduced that result and preserved the fixture status and Git index.
+
+Final local checks passed on Windows with Node 24.24.0, pnpm 11.25.0 through Corepack and Git 2.50.0.windows.1.
+
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and `git diff --check`.
+- `pnpm exec vitest run packages/cli/test/contribution.test.ts packages/cli/test/capture.test.ts packages/contracts/test/contribution.test.ts apps/viewer/test/report-loader.test.ts apps/viewer/test/viewer.test.tsx` passed 51/51. `pnpm test` passed 170/170 across 19 files.
+- `pnpm smoke` passed all five checks. `pnpm test:regression` passed all three scenarios.
+- `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving invocations and zero stale-guard invocations.
+
+The acceptance JSON, Markdown and raw run log remain in the local fixture. Hosted CI, Ubuntu and live provider calls were outside this local gate.
