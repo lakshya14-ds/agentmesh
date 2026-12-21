@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { log } from "node:console";
 import process from "node:process";
 import { URL, fileURLToPath } from "node:url";
-import { DEPENDENCY_RECEIPT_VERSION, dependencyReceiptSchema } from "@agentmesh/contracts";
+import { DEPENDENCY_RECEIPT_VERSION, MAX_DEPENDENCY_MANIFEST_BYTES, dependencyReceiptSchema } from "@agentmesh/contracts";
 import { apiManifest, createDependencyFixture, fixtureTask, webManifest } from "../fixtures/dependency-receipt-demo.ts";
 
 const { directory, root, base, head, git, write, commit } = createDependencyFixture();
@@ -16,6 +16,8 @@ mkdirSync(exportDir);
 const paths = {
   rationale: join(exportDir, "rationale.json"),
   main: join(exportDir, "main.json"),
+  partialRationale: join(exportDir, "partial rationale.json"),
+  partial: join(exportDir, "partial.json"),
   lockfileOnly: join(exportDir, "lockfile-only.json"),
   manifestMetadata: join(exportDir, "manifest-metadata.json"),
 };
@@ -80,6 +82,45 @@ assert.deepEqual(unavailable.comparison, { status: "unavailable", reasonCode: "S
 assert.deepEqual(unavailable.manifests, []);
 assert.deepEqual(state(), before);
 
+git("switch", "-c", "partial-receipt-fixture");
+write(webManifest, {
+  name: "fixture-web", description: "x".repeat(MAX_DEPENDENCY_MANIFEST_BYTES), devDependencies: { "left-pad": "~1.3.1" },
+});
+const partialHead = commit("Make one committed manifest exceed the inspection limit");
+const partialRecordId = invoke([
+  "contribution", "record-edit", "--task", fixtureTask, "--tool", "Fixture implementer", "--role", "implement",
+  "--base", base, "--head", partialHead, "--paths", apiManifest, webManifest, "--single-writer",
+]).trim();
+const partialRow = { manifestPath: webManifest, name: "left-pad", fromSection: "dependencies", toSection: "devDependencies" };
+const partialText = "Keep this dependency in development.";
+const mainRationale = JSON.parse(readFileSync(paths.rationale, "utf8")).entries[0];
+writeFileSync(paths.partialRationale, JSON.stringify({
+  schemaVersion: DEPENDENCY_RECEIPT_VERSION,
+  entries: [{ row: partialRow, contributionRecordId: partialRecordId, text: partialText },
+    { ...mainRationale, contributionRecordId: partialRecordId }],
+}));
+const beforePartial = state();
+const partialArgs = [...compare(base, partialHead), "--rationale", paths.partialRationale];
+const partialJson = invoke(partialArgs, 3);
+const partial = dependencyReceiptSchema.parse(JSON.parse(partialJson));
+const partialContribution = { recordId: partialRecordId, tool: "Fixture implementer", attribution: "declared" };
+const [apiResult] = receipt.manifests;
+const expectedApi = { ...apiResult, dependencies: apiResult.dependencies.map((row) => row.rationale.status === "declared"
+  ? { ...row, rationale: { ...row.rationale, contribution: partialContribution } }
+  : row) };
+assert.deepEqual(partial.comparison, { status: "partial", reasonCode: "MANIFEST_EVIDENCE_GAPS" });
+assert.deepEqual(partial.manifests, [expectedApi, {
+  path: webManifest, status: "unavailable", gaps: [{ endpoint: "head", reasonCode: "MANIFEST_OVERSIZED" }],
+}]);
+assert.deepEqual(partial.unverifiableRationales, [{
+  row: partialRow, status: "unverifiable", reasonCode: "MANIFEST_UNAVAILABLE", declaredBy: "operator",
+  text: partialText, contribution: partialContribution,
+}]);
+assert.equal(invoke([...partialArgs, "--out", paths.partial], 3), "");
+assert.equal(readFileSync(paths.partial, "utf8"), partialJson);
+assert.deepEqual(state(), beforePartial);
+git("switch", "main");
+
 writeFileSync(join(root, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n# synthetic lock change\n");
 const lockHead = commit("Change only the lockfile");
 const beforeLock = state();
@@ -109,8 +150,10 @@ assert.notEqual(dirty.status, "");
 assert.equal(invoke(main), readFileSync(paths.main, "utf8"));
 assert.deepEqual(state(), dirty);
 log(JSON.stringify({
-  node: process.version, root, taskId: fixtureTask, sessionId, contributionRecordId, base, head, lockHead, metadataHead, paths,
+  node: process.version, root, taskId: fixtureTask, sessionId, contributionRecordId,
+  base, head, partialHead, partialRecordId, lockHead, metadataHead, paths,
   results: { manifestCount: receipt.manifests.length, dependencyChanges: 4, linkedRationales: 1, missingRationales: 3,
     lockfileOnly: true, manifestMetadataOnly: true, dirtyComparisonByteIdentical: true,
+    partialComparisonExit: 3, preservedPartialRows: 3, unverifiableRationales: 1,
     unavailableComparisonExit: 3, overwriteExit: 3, preservedState: true },
 }, null, 2));

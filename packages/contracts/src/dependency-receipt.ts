@@ -43,19 +43,25 @@ export const dependencyRationaleInputSchema = z.strictObject({
 });
 
 const entrySchema = z.strictObject({ section: dependencySectionSchema, specifier: dependencySpecifierSchema });
+const declarationFields = {
+  declaredBy: z.literal("operator"),
+  text: declarationTextSchema,
+  contribution: z.strictObject({
+    recordId: recordIdSchema,
+    tool: textSchema,
+    attribution: z.enum(["declared", "Unknown"]),
+  }),
+};
 const rationaleSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("missing") }),
-  z.strictObject({
-    status: z.literal("declared"),
-    declaredBy: z.literal("operator"),
-    text: declarationTextSchema,
-    contribution: z.strictObject({
-      recordId: recordIdSchema,
-      tool: textSchema,
-      attribution: z.enum(["declared", "Unknown"]),
-    }),
-  }),
+  z.strictObject({ status: z.literal("declared"), ...declarationFields }),
 ]);
+const unverifiableRationaleSchema = z.strictObject({
+  row: rowReferenceSchema,
+  status: z.literal("unverifiable"),
+  reasonCode: z.literal("MANIFEST_UNAVAILABLE"),
+  ...declarationFields,
+});
 
 const changeSchema = z.strictObject({
   name: dependencyNameSchema,
@@ -107,14 +113,23 @@ export const dependencyReceiptSchema = contributionSessionSchema.extend({
   comparison: comparisonSchema,
   manifests: z.array(manifestSchema),
   lockfiles: z.array(repoPathSchema.refine(isDependencyLockfile)),
-}).superRefine(({ comparison, manifests, lockfiles, baseHead, head }, context) => {
+  unverifiableRationales: z.array(unverifiableRationaleSchema).min(1).optional(),
+}).superRefine(({ comparison, manifests, lockfiles, baseHead, head, unverifiableRationales }, context) => {
   if (new Set(manifests.map(({ path }) => path)).size !== manifests.length) {
     context.addIssue({ code: "custom", path: ["manifests"], message: "Expected unique manifest paths" });
   }
   if (new Set(lockfiles).size !== lockfiles.length) {
     context.addIssue({ code: "custom", path: ["lockfiles"], message: "Expected unique lockfile paths" });
   }
-  const hasGaps = manifests.some(({ status }) => status === "unavailable");
+  const unavailablePaths = new Set(manifests.filter(({ status }) => status === "unavailable").map(({ path }) => path));
+  if (unverifiableRationales) {
+    const keys = new Set(unverifiableRationales.map(({ row }) => dependencyRowKey(row)));
+    if (keys.size !== unverifiableRationales.length ||
+        unverifiableRationales.some(({ row }) => !unavailablePaths.has(row.manifestPath))) {
+      context.addIssue({ code: "custom", path: ["unverifiableRationales"], message: "Expected unique references to unavailable manifests" });
+    }
+  }
+  const hasGaps = unavailablePaths.size > 0;
   const hasChanges = manifests.some((row) => row.status === "observed" && row.dependencies.length > 0);
   if ((comparison.status === "partial") !== hasGaps ||
       (comparison.status === "unavailable" && (manifests.length > 0 || lockfiles.length > 0)) ||

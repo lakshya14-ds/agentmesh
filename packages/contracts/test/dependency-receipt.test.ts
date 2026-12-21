@@ -32,3 +32,26 @@ test("requires unique literal rationale references and contribution IDs", () => 
     expect(dependencyRationaleInputSchema.safeParse({ ...input, entries }).success).toBe(false);
   }
 });
+
+test("validates unverifiable rationale only against an unavailable manifest", () => {
+  const [observed, unavailable] = golden.manifests;
+  const rationale = {
+    row: { manifestPath: unavailable.path, name: "left-pad", fromSection: "dependencies", toSection: "devDependencies" },
+    status: "unverifiable", reasonCode: "MANIFEST_UNAVAILABLE", declaredBy: "operator", text: "Build-only use",
+    contribution: { recordId: "edit-1", tool: "Fixture author", attribution: "Unknown" },
+  };
+  const partial = {
+    ...golden,
+    comparison: { status: "partial", reasonCode: "MANIFEST_EVIDENCE_GAPS" },
+    manifests: [observed, { path: unavailable.path, status: "unavailable", gaps: [{ endpoint: "head", reasonCode: "MANIFEST_OVERSIZED" }] }],
+    unverifiableRationales: [rationale],
+  };
+  expect(dependencyReceiptSchema.parse(partial)).toEqual(partial);
+  for (const invalid of [
+    [rationale, rationale],
+    [{ ...rationale, row: { ...rationale.row, manifestPath: observed.path } }],
+    [{ ...rationale, status: "declared" }],
+  ]) {
+    expect(dependencyReceiptSchema.safeParse({ ...partial, unverifiableRationales: invalid }).success).toBe(false);
+  }
+});

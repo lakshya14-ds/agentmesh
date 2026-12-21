@@ -365,3 +365,13 @@ The `kleur` rationale linked `914424a8-6e76-4bc8-afe8-b0396bcff5ee` for Fixture 
 - `pnpm smoke` passed five checks. `pnpm test:regression` passed three scenarios. `pnpm demo:replay` produced applicable, stale, pending and unverified results. `pnpm demo:reconcile` recorded two receiving check invocations and zero stale-guard invocations.
 - Initial lint failures were resolved using Unicode control-character checks and explicit Node imports. An initial full run exposed an AM-26 receiver compatibility regression. Moving the common diff function outside the class preserved the wrapped repository receiver, and the final focused and full suites passed.
 - Hosted CI, Ubuntu and live provider checks were skipped.
+
+### AM-27 · Partial-receipt review fix · Dec 21, 2026 (IST)
+
+The follow-up on `codex/am27-dependency-receipts` addresses the review finding against `deb5a3061840859b09608fc350b0d00161802240`. Rationale for an unavailable manifest is emitted separately as `unverifiable` with `MANIFEST_UNAVAILABLE`. The declared text and task-scoped contribution attribution are preserved. The partial receipt retains verified sibling rows and exits 3.
+
+On Windows with Node 24.24.0 and pnpm 11.25.0, the compiled replay initially reproduced exit 2 with `RATIONALE_ROW_MISMATCH` on the previous binary. After rebuilding, `node scripts/replay-dependency-receipt.mjs` verified exit 3, three observed sibling rows, one unverifiable declaration, and byte-identical JSON on stdout and in `partial.json`. The original independent review fixture also exited 3 and preserved all four previously observed rows.
+
+- `pnpm exec vitest run packages/contracts/test/dependency-receipt.test.ts packages/core/test/dependency-delta.test.ts packages/cli/test/dependency-receipt.test.ts` passed 13/13. `pnpm test` passed 198/198 across 25 files.
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm smoke` (5/5), `pnpm test:regression` (3/3), and Git diff checks passed.
+- Hosted CI, Ubuntu, live providers, and the standalone Day 2 and reconciliation demos were outside this follow-up run. The merge is pending maintainer approval.

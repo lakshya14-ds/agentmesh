@@ -55,34 +55,49 @@ function publicText(value: string): string {
 async function attachRationale(
   repo: GitRepository, receipt: DependencyReceipt, input: DependencyRationaleInput,
 ): Promise<void> {
-  const rows = new Map<string, { manifestPath: string; row: DependencyChange }>();
+  const rows = new Map<string, DependencyChange>();
+  const unavailablePaths = new Set<string>();
   for (const manifest of receipt.manifests) {
-    if (manifest.status !== "observed") continue;
+    if (manifest.status === "unavailable") {
+      unavailablePaths.add(manifest.path);
+      continue;
+    }
     for (const row of manifest.dependencies) {
       const { name, before, after } = row;
       const manifestPath = manifest.path;
-      rows.set(dependencyRowKey({ manifestPath, name, fromSection: before?.section ?? null, toSection: after?.section ?? null }),
-        { manifestPath, row });
+      rows.set(dependencyRowKey({ manifestPath, name, fromSection: before?.section ?? null, toSection: after?.section ?? null }), row);
     }
   }
 
   const records = new Map<string, Awaited<ReturnType<typeof readContributionRecord>>>();
+  const unverifiable: NonNullable<DependencyReceipt["unverifiableRationales"]> = [];
   for (const entry of input.entries) {
     const match = rows.get(dependencyRowKey(entry.row));
-    if (!match) throw new InputError("RATIONALE_ROW_MISMATCH: expected a dependency change with those endpoints.");
+    const { manifestPath } = entry.row;
+    if (!match && !unavailablePaths.has(manifestPath)) {
+      throw new InputError("RATIONALE_ROW_MISMATCH: expected a dependency change with those endpoints.");
+    }
     const id = entry.contributionRecordId;
     const record = records.get(id) ?? await readContributionRecord(repo, receipt.taskId, id);
     records.set(id, record);
     if (record.role !== "implement" || record.baseHead !== receipt.baseHead || record.head !== receipt.head ||
-        !record.repoPaths.includes(match.manifestPath)) {
+        !record.repoPaths.includes(manifestPath)) {
       throw new InputError("RATIONALE_RECORD_MISMATCH: expected an implementation record for the selected commits and manifest.");
     }
-    match.row.rationale = {
-      status: "declared",
-      declaredBy: "operator",
+    const declaration = {
+      declaredBy: "operator" as const,
       text: publicText(entry.text),
       contribution: { recordId: record.id, tool: publicText(record.tool) || "[redacted]", attribution: record.attribution },
     };
+    if (match) match.rationale = { status: "declared", ...declaration };
+    else unverifiable.push({ row: entry.row, status: "unverifiable", reasonCode: "MANIFEST_UNAVAILABLE", ...declaration });
+  }
+  if (unverifiable.length > 0) {
+    receipt.unverifiableRationales = unverifiable.sort((left, right) => {
+      const leftKey = dependencyRowKey(left.row);
+      const rightKey = dependencyRowKey(right.row);
+      return leftKey === rightKey ? 0 : leftKey < rightKey ? -1 : 1;
+    });
   }
 }
 
