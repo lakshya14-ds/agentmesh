@@ -89,3 +89,22 @@ export {
   type ReviewDeltaReport,
   type ReviewDeltaPathResult,
 } from "./review-delta.js";
+
+export {
+  DEPENDENCY_RECEIPT_VERSION,
+  MAX_DEPENDENCY_RECEIPT_BYTES,
+  MAX_DEPENDENCY_MANIFEST_BYTES,
+  dependencySectionSchema,
+  dependencyNameSchema,
+  dependencySpecifierSchema,
+  dependencyReceiptSchema,
+  dependencyRationaleInputSchema,
+  dependencyRowKey,
+  isDependencyLockfile,
+  type DependencyReceipt,
+  type DependencyManifestResult,
+  type DependencyChange,
+  type DependencySection,
+  type DependencyRationaleInput,
+  type DependencyRowReference,
+} from "./dependency-receipt.js";

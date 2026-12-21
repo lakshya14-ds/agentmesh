@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { link, mkdir, open, readdir, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { link, mkdir, open, readdir, realpath, unlink } from "node:fs/promises";
+import { join, relative } from "node:path";
 import { z } from "zod";
 import {
   CLI_DEFAULTS,
@@ -120,6 +120,28 @@ function scopeOf(session: SessionFile): ContributionSession {
 /** Resolve the existing AM-25 task binding without creating or updating a session. */
 export async function readContributionSession(repo: GitRepository, taskId: string): Promise<ContributionSession> {
   return scopeOf(await readSession(repo, taskId));
+}
+
+/** Read one contribution from the selected task's local records. */
+export async function readContributionRecord(repo: GitRepository, taskId: string, recordId: string): Promise<ContributionRecord> {
+  recordIdSchema.parse(taskId);
+  recordIdSchema.parse(recordId);
+  const directory = join(stateDirectory(repo.root), RECORDS_DIRECTORY, taskId);
+  try {
+    if (relative(directory, await realpath(directory)) !== "") {
+      throw new InputError("CONTRIBUTION_RECORD_INVALID: expected a local task record.");
+    }
+    const parsed = contributionRecordSchema.safeParse(await readJson(join(directory, `${recordId}.json`)));
+    if (!parsed.success || parsed.data.id !== recordId) {
+      throw new InputError("CONTRIBUTION_RECORD_INVALID: the stored record is malformed.");
+    }
+    return parsed.data;
+  } catch (error) {
+    if (hasCode(error, "ENOENT")) {
+      throw new InputError("CONTRIBUTION_RECORD_UNKNOWN: the record ID was not found for this task.");
+    }
+    throw error;
+  }
 }
 
 function requireRole(role: string, expected: "implement" | "review" | "check-run"): void {

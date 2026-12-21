@@ -339,3 +339,39 @@ Final Windows checks passed on pinned Node 24.24.0 and pnpm 11.25.0 through Core
 - `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving invocations and zero stale-guard invocations.
 
 AM-26 local acceptance is complete. Hosted CI, Ubuntu and live-provider checks were outside this local gate.
+
+## AM-27 · Dependency Receipts candidate · Dec 21, 2026 (IST)
+
+The candidate on `codex/am27-dependency-receipts` is based on the approved AM-26 tip `fe42b75195630dcb60bddf0645d80d9cf2f25770`, with AM-26 feature commit `49ff21a2a673c8e77ffacee564375dec8a1a89eb` confirmed in its history. The candidate is local and the merge is pending maintainer approval.
+
+[Dependency Receipts](DEPENDENCY_RECEIPTS.md) explains the command, endpoints, rationale and exit codes. Each comparison reads committed direct dependency declarations and reports manifest-level evidence gaps alongside available results.
+
+### Compiled Windows replay
+
+`node scripts/replay-dependency-receipt.mjs` passed on Node 24.24.0 in a disposable repository with spaces in its path. Task `AM27-workspaces` used session `13b04324-ceea-4678-90c9-9da0fa1c10bd` and compared `9bbc0cc8e0e198838f25161845adda29300fab83` to `398fe2b3876888b2faa3f91d1e84e4954a1bf9a7`.
+
+| Manifest | Observed change |
+|---|---|
+| `packages/api tools/package.json` | Added runtime `kleur` at `^4.1.5`, removed development `tsx` at `~4.1.0`, and updated development `vitest` from `^3.1.0` to `^4.1.0`. |
+| `packages/web client/package.json` | Moved `left-pad` from runtime `1.3.0` to development `~1.3.1`. |
+
+The `kleur` rationale linked `914424a8-6e76-4bc8-afe8-b0396bcff5ee` for Fixture implementer with declared attribution. Three rows reported missing rationale. `26719e083483c9e0faccd920e703c4e755fee9ff` produced a lockfile-only receipt. `e46735883edd0807d53febf710c6378d31ab3fc5` changed manifest metadata and a lockfile with no supported dependency changes. The dirty checkout produced byte-identical main receipt JSON. HEAD, status, index bytes and AgentMesh state were preserved during comparison. A missing source exited 3 with `SOURCE_UNAVAILABLE`, and a repeat export exited 3 while preserving the original file. The run retains `main.json`, `lockfile-only.json`, `manifest-metadata.json`, and `rationale.json` in its local export directory.
+
+### Candidate checks
+
+- Windows Git 2.50.0.windows.1 and Node 24.24.0. Corepack ran pnpm 11.25.0 with the pinned Node binary, confirmed by `pnpm exec node --version` and executable lookup.
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `git diff --check`, and `git diff --cached --check` passed.
+- `pnpm exec vitest run packages/contracts/test/dependency-receipt.test.ts packages/core/test/dependency-delta.test.ts packages/cli/test/dependency-receipt.test.ts packages/cli/test/git.test.ts packages/cli/test/review-delta.test.ts` passed 28/28 across five files. `pnpm test` passed 197/197 across 25 files.
+- `pnpm smoke` passed five checks. `pnpm test:regression` passed three scenarios. `pnpm demo:replay` produced applicable, stale, pending and unverified results. `pnpm demo:reconcile` recorded two receiving check invocations and zero stale-guard invocations.
+- Initial lint failures were resolved using Unicode control-character checks and explicit Node imports. An initial full run exposed an AM-26 receiver compatibility regression. Moving the common diff function outside the class preserved the wrapped repository receiver, and the final focused and full suites passed.
+- Hosted CI, Ubuntu and live provider checks were skipped.
+
+### AM-27 · Partial-receipt review fix · Dec 21, 2026 (IST)
+
+The follow-up on `codex/am27-dependency-receipts` addresses the review finding against `deb5a3061840859b09608fc350b0d00161802240`. Rationale for an unavailable manifest is emitted separately as `unverifiable` with `MANIFEST_UNAVAILABLE`. The declared text and task-scoped contribution attribution are preserved. The partial receipt retains verified sibling rows and exits 3.
+
+On Windows with Node 24.24.0 and pnpm 11.25.0, the compiled replay initially reproduced exit 2 with `RATIONALE_ROW_MISMATCH` on the previous binary. After rebuilding, `node scripts/replay-dependency-receipt.mjs` verified exit 3, three observed sibling rows, one unverifiable declaration, and byte-identical JSON on stdout and in `partial.json`. The original independent review fixture also exited 3 and preserved all four previously observed rows.
+
+- `pnpm exec vitest run packages/contracts/test/dependency-receipt.test.ts packages/core/test/dependency-delta.test.ts packages/cli/test/dependency-receipt.test.ts` passed 13/13. `pnpm test` passed 198/198 across 25 files.
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm smoke` (5/5), `pnpm test:regression` (3/3), and Git diff checks passed.
+- Hosted CI, Ubuntu, live providers, and the standalone Day 2 and reconciliation demos were outside this follow-up run. The merge is pending maintainer approval.
