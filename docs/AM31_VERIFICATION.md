@@ -56,5 +56,87 @@ The hosted Ubuntu checkout establishes the Linux core gate. The [workflow](../.g
 ## Remaining release verification
 
 1. Run all six compiled feature routes on an authorized Linux host at the same release SHA, including the four standalone scripts above, and record platform-specific counts and artifacts.
-2. Antigravity runs the final Chrome viewer review for v1, reconciliation and contribution imports, keyboard navigation, offline operation and narrow layout. Record actual source and demo access in a signed-out Chrome context, and complete the Day 5 playback evidence.
-3. Muse Code records actual benchmark data, fixture outputs and README examples. The maintainer completes AM-22 and AM-15, records signed-out evidence and submission details, and tags the scope actually exercised. See the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist).
+2. Verify signed-out access to the repository, release/tag, and published demo video in a clean Incognito Chrome context (repo is currently `Private`; no GitHub Release published yet; `agentmesh-am14-final.mp4` is local-only and demonstrates `v0.1.0-hackathon` at `b43f1c6`).
+3. After maintainer approval, freeze the reviewed viewer and documentation changes from `codex/am31-antigravity-audit` and run hosted Ubuntu and Windows CI on that exact candidate SHA.
+4. Muse Code records actual benchmark data, fixture outputs and README examples. The maintainer completes AM-22 and AM-15, decides on PR/merge/visibility/release tag scope, and records the release checklist under the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist).
+
+## Antigravity independent audit (Dec 22, 2026)
+
+### Local and hosted state
+
+- Reference worktree `agentmesh-am31` was at `39fb881a660cb931c95ece452a8f935a37fced7a` (`codex/am31-integration-release`), two docs commits ahead of `origin/codex/am31-integration-release` (`2b2319c76a5e9182d4cf527f2217714ed12fe8dc`): `067f33304557dcaf1d42e2e19042e18b19e739e7` and `39fb881a660cb931c95ece452a8f935a37fced7a`. Only `docs/AM31_VERIFICATION.md` changed in `2b2319c..39fb881` (+17/-4).
+- `git ls-remote --symref origin HEAD refs/heads/codex/am31-integration-release` returned default branch `refs/heads/am-06-gemini-extraction` at `a0f3c093db6cb79d9e1129119f2422e5cc075dea` (PR #2 merge) and `refs/heads/codex/am31-integration-release` at `2b2319c76a5e9182d4cf527f2217714ed12fe8dc` (12 ahead, 0 behind default, no PR linked).
+- Original dirty checkout `agentmesh` (`am-06-gemini-extraction` at `0557888`, 20 behind `origin/am-06-gemini-extraction`) and all other existing worktrees were left untouched.
+- Annotated tag `v0.1.0-hackathon` (tag object `72e9fca56b97adb1c39376f0e7986c08d557ad5d`) peels to `b43f1c686576e9dd1e551306023006812e658a72` on `codex/am-13-rc` and is **not** an ancestor of `2b2319c` (merge base `055788871e016112a845afb579a5ea1e684bba65`). Zero GitHub Releases are published.
+- All historical anchors from PR #1 (`3f14934`) through AM-30 (`97cb409`) are ancestors of `2b2319c`. Merge trees equal candidate trees for AM-25 (`2f294ff`/`cdd0141` -> `26cd434`), AM-26 (`b8d7aba`/`49ff21a` -> `fe9d7c6`), AM-27 (`b4e6ab8`/`9bba095` -> `8286477`), PR #2 (`a0f3c09`/`948883e` -> `df533bb`), AM-28 (`f53d10c`/`6b90fae` -> `e88fbec`), AM-29 (`319d697`/`55039bc` -> `63ca4b0`), and AM-30 (`319ff3b`/`fd0aa43` -> `9e01ae2`).
+- `Downloads\AGENTMESH_POST_AM14_EXECUTION_PLAN.md` matches `docs/AGENTMESH_POST_AM14_EXECUTION_PLAN.md` with zero diff.
+- GitHub HTTPS clone failed twice on port 443 (`Failed to connect to github.com port 443`, exit 128). Acceptance ran in an independent `--no-hardlinks` local clone `agentmesh am31 audit clone` from `agentmesh-am31`, detached at exact `2b2319c76a5e9182d4cf527f2217714ed12fe8dc`.
+
+### Clean-clone Windows gates and compiled feature routes at 2b2319c
+
+Runtime: pinned `v24.24.0` (system `PATH` had `v24.13.0`), `corepack pnpm` `11.25.0`. Without a user-writable `pnpm` shim on `PATH`, `corepack pnpm build` initially exited `1` because `package.json` invokes `pnpm -r run build`. With a scratch Corepack `pnpm` shim directory, all root gates passed serially with `GEMINI_API_KEY`/`GOOGLE_API_KEY` unset:
+
+| Gate | Observed result |
+| --- | --- |
+| `corepack pnpm install --frozen-lockfile` | Exit 0 (264 reused from store) |
+| `corepack pnpm exec node --version` | `v24.24.0` |
+| `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm build` | Exit 0 |
+| `corepack pnpm test` (default workers) | Exit 0 — 219 passed, 0 failed, 0 skipped across 30 files (72.85 s) |
+| `corepack pnpm smoke` | Exit 0 — 5 passed (includes AM-06 no-key recovery & AM-07 Unicode spillover) |
+| `corepack pnpm test:regression` | Exit 0 — 3 passed |
+| `corepack pnpm demo:replay` | Exit 0 — 4 golden outcomes (`e431472c...` -> `e3b585a3...`, receipt `c3a475ff-9ad7-4fa0-acc5-251ae7e54ddf`) |
+| `corepack pnpm demo:reconcile` | Exit 0 — `receivingInvocations: 2`, `staleGuardInvocations: 0` (C fail `e5427a90...`, D pass `8c5d03b2...`) |
+| `node scripts/replay-dependency-receipt.mjs` (AM-27) | Exit 0 — 2 manifests, 4 changes, 1 rationale, 3 missing, lockfile-only & metadata-only true, partial exit 3 (3 rows preserved, 1 unverifiable rationale), dirty byte-identical, preserved state |
+| `node scripts/replay-same-test.mjs` (AM-28) | Exit 0 — 16/16 Windows receipts passed; POSIX `interrupted child` skipped on `win32` |
+| `node scripts/replay-undo-preview.mjs` (AM-29) | Exit 0 — clean/conflict/empty/refusals/shallow, Latin-1 commit msg and text patch `0xE9` preserved, digest matched, state intact |
+| `node scripts/replay-merge-rehearsal.mjs` (AM-30) | Exit 0 — A+B synthetic `2c6dbf8b0bd08e19921d8b66d4829e2f2fa76aa9` (tree `989883e6e12d154653ea3676f771412543836181`) pass/pass/fail; conflict `src/max-seats.mjs` pass/pass (0 combined); compatible `3136ec5d4c82afe65c9b1022cacdc09618b9111c` (tree `e0fe877b40de099074ac043a1309d1e6f1b6e919`) pass/pass/pass; 5 output refusals; cleanup and preservation verified |
+| `git diff --check` / `git status --short` | Exit 0 / clean |
+
+Compiled CLI AM-25 and AM-26 routes ran in a disposable spaced repo (`am25 am26 fixture repo`):
+
+- **AM-25**: session `a4f563c9-defc-4c52-9cea-f064a4536f71`, 4 records (`codex`/`implement` declared + Unknown, `antigravity`/`review` `inspected`, `muse`/`check-run` `unit`), repeat export refused overwrite (exit 3, `EEXIST`), second save appended record 5 without rewriting export 1, stale verify at C yielded `TEST_COMMIT_CHANGED`.
+- **AM-26**: marker `1f8edc32-93dd-42c0-92f8-6ac4b2b79d13` at `5439156514e63d58110c516c53e1dfa83e76f8a8`: at mark `TEST_PASS_MATCHED`; at C (`20f77aece2dc12a011668b529812814a15c8cf6e`) `docs/limit notes.md` unchanged (`FILE_UNCHANGED`), `docs/old notes.md` removed (`PATH_REMOVED`), `src/limit.mjs` changed (`PATH_CHANGED`), `newPathsOutsideScope: ["docs/archived notes.md", "docs/extra.md"]`, linked check `TEST_COMMIT_CHANGED`; at diverged (`e862349e713fdba8cd6d0ee55192143ed001271e`) all paths `unverified` / `TARGET_NOT_DESCENDANT` and `newPathsOutsideScope: null`.
+- **AM-11**: `bench/build-scenarios.mjs` reproduced all three scenarios (exit 0).
+- **Linux local**: Blocked (`wsl.exe --list --verbose` reports WSL is not installed; no Docker/Podman host). Standalone Linux feature replays (including AM-28 POSIX `interrupted child`) remain unverified.
+
+### Hosted GitHub Chrome corroboration (signed-in session)
+
+Inspected in Google Chrome (signed in with owner access; no settings changed):
+
+- [Actions run 51040798680](https://github.com/lakshya14-ds/agentmesh/actions/runs/51040798680) — `CI` (`ci.yml`), event `push`, branch `codex/am31-integration-release`, head SHA `2b2319c76a5e9182d4cf527f2217714ed12fe8dc`, attempt `1`, conclusion `Success` (`5m 54s`).
+  - Ubuntu job `157588163345`: 16/16 steps passed, Node `v24.24.0`, pnpm `11.25.0`, Vitest `30/30` files / `219/219` tests (`20.86s`), 5 smoke, 3 regressions, `demo:reconcile` `receivingInvocations: 2, staleGuardInvocations: 0`.
+  - Windows job `157588162490`: 16/16 steps passed, Node `v24.24.0`, pnpm `11.25.0`, Vitest `30/30` files / `219/219` tests (`206.86s`), 5 smoke, 3 regressions, `demo:reconcile` `receivingInvocations: 2, staleGuardInvocations: 0`.
+- Repo visibility: **Private**. Default branch `am-06-gemini-extraction` (`a0f3c093db6cb79d9e1129119f2422e5cc075dea`, PR #2 merged). 5 branches total; PR #1 and PR #2 merged; 1 annotated tag (`v0.1.0-hackathon` -> `b43f1c686576e9dd1e551306023006812e658a72`); **0 published GitHub Releases**.
+- Signed-out Incognito playback/access check: **Not re-verified in Incognito** (automated browser context was signed in; historical AM-14/AM-22/AM-25 signed-out probes returned HTTP 404). Demo video `agentmesh-am14-demo\video\agentmesh-am14-final.mp4` exists locally (`00:02:52`, 8,104,213 bytes), covers `v0.1.0-hackathon` (`b43f1c6`), and is not published publicly.
+
+### Chrome viewer audit and fixes on `codex/am31-antigravity-audit`
+
+Baseline `2b2319c` preview (`http://127.0.0.1:4173/`) passed bundled sample, `P1-report.json`, fresh Day 2 `report.json`, reconciliation (`beforeIntegration`, `integratedAfterCheck`, `correctedAfterCheck`, `independent-check`), `am25-contribution.json` (plus `am25-verify-a.json` `TEST_PASS_MATCHED`, `am25-verify-c-stale.json` `TEST_COMMIT_CHANGED`, and `Clear`), keyboard `Tab`/`Shift+Tab`/`Enter`/`Escape`, focus return, offline mode (3 local requests, 0 external, 0 new offline requests), empty/malformed/invalid-version/recovery, and `375×812` bundled/reconciliation layout (`1.0×` scale).
+
+Fixed on branch `codex/am31-antigravity-audit` (worktree `agentmesh-am31-antigravity-audit`, branched from `39fb881a660cb931c95ece452a8f935a37fced7a`):
+
+- `apps/viewer/src/App.tsx`: added imported filename banner for reconciliation reports; cleared stale URL `#claim-...` hash on report switch/error; updated zero-claim placeholder copy; prevented mid-flag wrap on `resume --report-out`.
+- `apps/viewer/src/components/ReconciliationView.tsx`: added visible focus/`target` ring on `#claim-...` jumps; added ancestry labels, status dots (`Resolved`/`Open`), compact `StatusBadge` pills without duplicate status text, `headingLevel="h4"` on nested `CheckoutCard`, and padded `wrap-anywhere` fingerprint chips.
+- `apps/viewer/src/components/ContributionReceiptView.tsx`: announced role filter counts via live region; passed `headingLevel="h5"` to nested `CheckoutCard`; padded fingerprint `<details>` spacing.
+- `apps/viewer/src/components/CheckoutCard.tsx`: added optional `headingLevel` prop (default `"h3"`).
+- `apps/viewer/src/report-loader.ts`: removed literal Markdown backticks from invalid-JSON guidance; added dedicated `"Unsupported report kind"` error for CLI-only report kinds (AM-26 through AM-30).
+- `apps/viewer/test/report-loader.test.ts`, `apps/viewer/test/viewer.test.tsx`: added regression tests (36/36 viewer tests; 221/221 full Vitest across 30 files; lint/typecheck/build/smoke/`git diff --check` passed).
+
+Follow-ups identified during the Antigravity audit:
+- Zod v4 probes `Function("")` during schema construction and logs 1 DevTools CSP `kEvalViolation` issue under `script-src 'self'` even with `{ jitless: true }` passed to `safeParse` (Codex / `@agentmesh/contracts`).
+- `AM25` narrow-viewport screenshot at `375×812` in the reused Chrome tab rendered at ~`1.25×` scale (`headerHeight` `288px` vs `229px` on `1.0×` bundled sample, `headerTextMinX` `26px` vs `21px`), clipping the right edge of header and cards identically on the idle screen; verify `am25-contribution.json` at `100%` zoom `375×812` manually before merging.
+- `README.md` omits `CONTRIBUTION_RECEIPT_CONTRACT.md`, `REVIEW_DELTA.md`, `KEEP_ONE_UNDO_ONE.md`, `AM31_VERIFICATION.md`, and `AGENTMESH_POST_AM14_EXECUTION_PLAN.md`; `AM22_RESULTS.md` and `AM01_AM14_AUDIT.md` contain stale "uncommitted working tree" notes.
+- Strict v1 `report.json` still lacks a dedicated `namedCheck` field on `test-passed` rows (existing contract discrepancy noted in `AM01_AM14_AUDIT.md`).
+- System `PATH` Node on the Windows audit host was `v24.13.0`; pinned `v24.24.0` resided in the AM-13 temp directory.
+
+### Codex candidate review
+
+Codex reviewed the eight-file Antigravity diff at base `39fb881a660cb931c95ece452a8f935a37fced7a`. The recommended candidate includes the reviewed viewer and tests, a viewer-only Zod initializer with its pinned dependency declaration, the README reviewer-path corrections, and this verification record. It preserves the existing report contracts and production Content Security Policy. Claim fragment cleanup preserves unrelated fragments, the query string and history state. Reconciliation labels identify which commit is in receiving history.
+
+- The Antigravity build reproduced one Chrome `kEvalViolation` and one `script-src` violation. The viewer now configures Zod before loading report schemas, so Chromium no longer observes the eval probe. The production CSP remains in force.
+- Installed Google Chrome `159.0.8154.108` at `http://127.0.0.1:4187/` used a fresh Playwright context at 375 × 812 CSS pixels, 1× page scale and 1× device-pixel ratio, corresponding to 100% zoom. Idle, bundled v1, reconciliation jump, AM-25 import, contribution details and offline reimport each measured 375 px content width. The reconciliation jump focused and highlighted the target. The Review filter announced one of four records, Escape restored focus, and offline reimport made zero requests. The reviewed build reported zero console warnings/errors and zero CSP violations.
+- Node `24.24.0` and pnpm `11.25.0` passed frozen install, lint, typecheck and build. The first `--offline` install lacked cached registry policy metadata. The standard frozen install then passed the supply-chain policy check.
+- `corepack pnpm exec vitest run --maxWorkers=2 apps/viewer/test/report-loader.test.ts apps/viewer/test/viewer.test.tsx` passed 36/36. `corepack pnpm test --maxWorkers=2` passed 221/221 across 30 files. Smoke passed 5/5, regression passed 3/3, and `git diff --check` passed.
+- The README's `corepack pnpm -r run build` command passed in a shell with no pnpm shim on `PATH`. The AM-01 through AM-14 and AM-22 notes remain historical evidence. The v1 `namedCheck` field discrepancy predates this candidate and is a contract follow-up.
+
+The candidate diff awaits approval on `codex/am31-antigravity-audit`. Prior hosted results still refer to `2b2319c`. Final-SHA hosted CI, standalone Linux feature replays and signed-out source and demo access remain release gates.

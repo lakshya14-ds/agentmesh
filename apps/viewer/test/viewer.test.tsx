@@ -46,7 +46,12 @@ describe("AgentMesh report viewer", () => {
     expect(await screen.findByRole("heading", { name: "Report failed v1 schema validation" })).toBeInTheDocument();
     file(reconciliationRaw);
     expect(await screen.findByRole("heading", { name: "unit · Resolved" })).toBeInTheDocument();
+    expect(screen.getByText("review.json")).toBeInTheDocument();
+    expect(screen.getByText(/Imported local file:/i)).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "right source" })).toHaveTextContent("TEST_COMMIT_CHANGED");
+    expect(screen.getByRole("region", { name: "right source" })).toHaveTextContent("Source is in receiving history");
+    expect(document.getElementById("claim-right-claim-unit-pass")?.className).toContain("focus:outline-2");
+    expect(document.getElementById("claim-right-claim-unit-pass")?.className).toContain("target:ring-2");
     expect(screen.getByText("unit · passed")).toBeInTheDocument();
   });
 
@@ -143,6 +148,31 @@ describe("AgentMesh report viewer", () => {
     await user.upload(getFileInput(), makeJsonFile(JSON.stringify(base), "empty.json"));
 
     expect(await screen.findByText("This valid report has no claim results.")).toBeInTheDocument();
+    expect(screen.getByText("No claims to inspect")).toBeInTheDocument();
+    expect(screen.queryByText("Select a claim to inspect its evidence")).not.toBeInTheDocument();
+  });
+
+  it("clears stale URL fragments when switching reports and announces contribution filter counts", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({ retained: true }, "", "/?review=1#claim-right-unit");
+    render(<App />);
+
+    await user.click(screen.getAllByRole("button", { name: "Load bundled sample" })[0]!);
+    expect(window.location.hash).toBe("");
+    expect(window.location.search).toBe("?review=1");
+    expect(window.history.state).toEqual({ retained: true });
+
+    await user.upload(getFileInput(), makeJsonFile(contributionReceiptRaw, "receipt.valid.json"));
+    expect(await screen.findByRole("heading", { name: "Seat-policy correction (fixture)" })).toBeInTheDocument();
+    const filterNav = screen.getByRole("navigation", { name: "Filter contributions by role" });
+    await user.click(within(filterNav).getByRole("button", { name: /Review\s*1/i }));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Showing 1 of 3 contribution records for filter Review\./i,
+    );
+
+    window.history.replaceState(null, "", "/#help");
+    await user.click(screen.getAllByRole("button", { name: "Load bundled sample" })[0]!);
+    expect(window.location.hash).toBe("#help");
   });
 
   it("renders unknown target checkout, absent branch name, additional reason codes, and absent next action", async () => {

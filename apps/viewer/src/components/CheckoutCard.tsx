@@ -4,6 +4,7 @@ import { shortenCommit } from "../report-loader";
 interface CheckoutCardProps {
   label: string;
   checkout: ReportCheckout;
+  headingLevel?: "h3" | "h4" | "h5";
 }
 
 const WORKTREE_META: Record<
@@ -24,7 +25,8 @@ const WORKTREE_META: Record<
   },
 };
 
-export function CheckoutCard({ label, checkout }: CheckoutCardProps) {
+export function CheckoutCard({ label, checkout, headingLevel = "h3" }: CheckoutCardProps) {
+  const Heading = headingLevel;
   const isUnknownHead = checkout.head === null;
   const worktree = WORKTREE_META[checkout.worktreeState];
   const branch = "branch" in checkout ? checkout.branch : undefined;
@@ -41,9 +43,9 @@ export function CheckoutCard({ label, checkout }: CheckoutCardProps) {
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wider text-text-secondary uppercase">
+        <Heading className="text-xs font-semibold tracking-wider text-text-secondary uppercase">
           {label}
-        </h3>
+        </Heading>
         <span
           className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-semibold ${worktree.className}`}
         >
