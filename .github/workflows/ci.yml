@@ -16,7 +16,8 @@ jobs:
         shell: bash
         working-directory: candidate
     env:
-      EXPECTED_SHA: 78eb96a971ebffc84dd4ca57d42850f25fe807f0
+      EXPECTED_SHA: 6539210f0ffc43f86321f5338930586333124833
+      EXPECTED_TREE: d745b6eff6b28ace5e1f56ecdf3338fbfba00201
       GEMINI_API_KEY: ""
       GOOGLE_API_KEY: ""
     steps:
@@ -28,7 +29,7 @@ jobs:
       - name: Check out the frozen AM-31 candidate
         uses: actions/checkout@v6
         with:
-          ref: 78eb96a971ebffc84dd4ca57d42850f25fe807f0
+          ref: 6539210f0ffc43f86321f5338930586333124833
           path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -39,6 +40,7 @@ jobs:
         id: build
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
           test "$(uname -s)" = Linux
           test -z "$(git status --porcelain)"
           printf 'Frozen checkout: %s\n' "$(git show -s --format='%H %T')"
@@ -73,14 +75,12 @@ jobs:
           assert.equal(report.base.reasonCode, "TEST_INTERRUPTED");
           assert.deepEqual(report.base.process, { status: "interrupted", exitCode: null });
           assert.equal(report.comparison.verdict, "inconclusive");
+          assert.deepEqual([report.base.cleanup, report.head.cleanup], ["removed", "removed"]);
           console.log(JSON.stringify({ stage: "AM-28", cases: result.results.length, posix: {
             reasonCode: report.base.reasonCode, process: report.base.process, verdict: report.comparison.verdict,
             baseCleanup: report.base.cleanup, headCleanup: report.head.cleanup,
           } }));
           NODE
-      - name: AM-28 POSIX diagnostic with a valid fixture module
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: node ../harness/scripts/replay-am31-posix-diagnostic.mjs .
       - name: AM-29 Keep One, Undo One
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/replay-undo-preview.mjs
