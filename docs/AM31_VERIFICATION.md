@@ -55,8 +55,8 @@ The hosted Ubuntu checkout establishes the Linux core gate. The [workflow](../.g
 
 ## Remaining release verification
 
-1. Run all six compiled feature routes on an authorized Linux host at the same release SHA, including the four standalone scripts above, and record platform-specific counts and artifacts.
-2. Verify signed-out access to the repository, release/tag, and published demo video in a clean Incognito Chrome context (repo is currently `Private`; no GitHub Release published yet; `agentmesh-am14-final.mp4` is local-only and demonstrates `v0.1.0-hackathon` at `b43f1c6`).
+1. Correct the stock AM-28 POSIX fixture and rerun the standalone Linux matrix on the next approved candidate. The frozen candidate passed five routes, with the stock AM-28 failure documented below.
+2. Confirm the intended reviewers can access the private source through an approved route. Anonymous access returned HTTP 404. AM-31 demo verification is deferred by the maintainer.
 3. The approved viewer changes are frozen and both hosted jobs passed on the exact candidate SHA. See the final candidate record below.
 4. Muse Code records actual benchmark data, fixture outputs and README examples. The maintainer completes AM-22 and AM-15, decides on PR/merge/visibility/release tag scope, and records the release checklist under the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist).
 
@@ -152,4 +152,23 @@ The approved 13-file audit was committed as `3cd357b7ebb1509f426982e297a4fd0e23b
 | [Ubuntu](https://github.com/lakshya14-ds/agentmesh/actions/runs/51092223461/job/157764973718) | 221 passed, 0 failed, 0 skipped across 30 files in 31.74 s | 5 passed | 3 passed | 2 receiving invocations, 0 stale-guard invocations |
 | [Windows](https://github.com/lakshya14-ds/agentmesh/actions/runs/51092223461/job/157764974972) | 221 passed, 0 failed, 0 skipped across 30 files in 220.21 s | 5 passed | 3 passed | 2 receiving invocations, 0 stale-guard invocations |
 
-The hosted Ubuntu job closes the Linux core gate. Remaining release blockers are standalone Linux verification for all six feature routes, including AM-28’s POSIX child-signal replay, and verification that intended reviewers can access the source and play a demo for the AM-31 revision through the approved access route. Default-branch promotion, the release tag and AM-15 submission remain maintainer release steps. The verification record follows the frozen candidate in local history.
+The hosted Ubuntu job closes the Linux core gate. The separate feature matrix and reviewer-access check are recorded below. Default-branch promotion, the release tag and AM-15 submission remain maintainer release steps.
+
+## Standalone Ubuntu feature matrix and reviewer access
+
+The approved private verification branch `codex/am31-linux-replays` checked out the frozen candidate separately. The [stock replay job](https://github.com/lakshya14-ds/agentmesh/actions/runs/51104669991/job/157808753019) logged SHA `78eb96a971ebffc84dd4ca57d42850f25fe807f0` and tree `b3c631e5f2ff3da763e09592dcf46262935247c9` on Ubuntu x86_64, with Node `24.24.0` and pnpm `11.25.0`. Frozen install and build passed and the frozen checkout stayed clean. Git confirmed the remote release branch remained at the frozen SHA.
+
+| Route | Exact candidate result |
+| --- | --- |
+| AM-25 Contribution Receipts | Passed. Four records, one bound check, declared and Unknown attribution, repeated export refused without overwrite, a fifth record on a fresh export, and a stale check at the receiving commit. |
+| AM-26 Review Delta | Passed. Fresh-to-stale check, unchanged/changed/removed reviewed paths, one new path outside scope, and unrelated-history refusal. |
+| AM-27 Dependency Receipts | Passed. Two manifests, four dependency changes and three preserved rows in the partial receipt. |
+| AM-28 Same-Test Replay | **Failed.** Twelve cases passed before the stock POSIX fixture returned `TEST_SETUP_OR_EXECUTION_FAILED` with process exit 1 instead of `TEST_INTERRUPTED`. Four subsequent cases were not reached in the stock run. |
+| AM-29 Keep One, Undo One | Passed. Reversal preview cases and both Latin-1 regressions passed. |
+| AM-30 Merge Rehearsal | Passed. Clean pass/pass/fail, textual conflict, and clean pass/pass/pass. Source preservation, five output refusals, and cleanup passed. |
+
+The stock POSIX fixture omits the named `limit` export required by the pinned test, so the signal code is never reached. A [fixture-only diagnostic retaining SIGTERM](https://github.com/lakshya14-ds/agentmesh/actions/runs/51105534643/job/157811821451) added the export in a temporary copy, but the CLI exited 0. The pinned Node test harness registers a SIGTERM handler, so SIGTERM alone does not reliably produce an OS-terminated child. An [isolated SIGKILL diagnostic](https://github.com/lakshya14-ds/agentmesh/actions/runs/51106161420/job/157814003118) against the same frozen CLI passed all 17 cases. Its log recorded `TEST_INTERRUPTED`, process `interrupted` with exit code `null`, an inconclusive comparison, and cleanup of both scratch checkouts. The stock step failed in that same job. The diagnostic changes live only on the approved verification branch.
+
+An authenticated request returned the [exact source commit](https://github.com/lakshya14-ds/agentmesh/commit/78eb96a971ebffc84dd4ca57d42850f25fe807f0). Repository metadata confirmed private visibility. Anonymous HTTPS requests returned HTTP 404 for the repository, candidate commit and releases page. Intended reviewer access through an approved private route remains unverified. The maintainer deferred AM-31 demo verification.
+
+**Remaining release blockers.** Correct the checked-in AM-28 POSIX fixture and rerun the stock Linux suite on the next approved candidate SHA. Establish and verify source access for intended reviewers. Record AM-31 demo evidence when the maintainer resumes that work.
