@@ -517,3 +517,15 @@ Git `2.50.0.windows.1`, Node `24.24.0`, and pnpm `11.25.0` via Corepack. `corepa
 - `git diff --check` and `git diff --cached --check` passed.
 
 Ubuntu, hosted CI, live providers and the actual POSIX child-signal fixture were outside this Windows run.
+
+## AM-30 · Merge Rehearsal local acceptance
+
+The maintainer approved local integration and the start of AM-31 verification. Candidate `fd0aa43b55996bfd081ea626b1d9d07be23072b3` was merged as `319ff3b009c1743378d14504301c688f7370fc33` on `codex/am30-local-merge` from the accepted AM-29 tip `2e40f763254998654f8f777ee0def75c1681b9fe`. Both parents and tree `9e01ae26d760357c295c24739518b6bc926abb07` matched the preflight. The AM-29 integration and AM-30 candidate worktrees remain at their reviewed tips.
+
+The fresh Windows review clone used Git 2.50.0.windows.1, Node 24.24.0 and pnpm 11.25.0. The frozen install and build passed. The compiled AM-30 replay observed pass/pass/fail with synthetic commit `bc6f3929fe6136d869e70ed401dbade976605bcd`, a conflict at `src/max-seats.mjs` with zero combined invocations, and pass/pass/pass with synthetic commit `872c98b1ef6ff5bf70c1f776106621e2ee2bf015`. Both merges had the expected ordered parents and trees. The replay also verified missing, unrelated and shallow histories, timeout, protected output, source preservation and scratch cleanup. An additional SHA-256 fast-forwardable fixture produced a checked two-parent commit.
+
+The compiled AM-25 contribution and AM-26 review delta routes passed, as did the AM-27, AM-28 and AM-29 replays. The focused command below passed 19/19 across four files. The full candidate verification above passed 219/219.
+
+```powershell
+corepack pnpm exec vitest run --maxWorkers=2 packages/contracts/test/merge-rehearsal.test.ts packages/cli/test/merge-rehearsal.test.ts packages/cli/test/disposable-git.test.ts packages/cli/test/undo-preview.test.ts
+```
