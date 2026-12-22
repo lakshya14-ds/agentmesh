@@ -75,7 +75,12 @@ export async function createSameTestReplayFixture(root?: string) {
   const fakeAssertion = await variant("Throw a generic error with an assertion-looking code",
     'export function limit(value) { if (value === 10) throw Object.assign(new Error("fake"), { code: "ERR_ASSERTION" }); return value; }\n');
   const unsupportedOutput = await variant("Run an unsupported nested test", "export const limit = (value) => value === 0 ? -3 : Math.min(value, 6);\n");
-  const interrupted = await variant("Interrupt execution", 'process.kill(process.pid, "SIGTERM");\n');
+  // Export limit so ESM linking reaches the signal, and use uncatchable SIGKILL
+  // because the pinned Node test runner handles SIGTERM and can exit normally.
+  const interrupted = await variant(
+    "Interrupt execution",
+    'export const limit = (value) => Math.min(value, 6);\nprocess.kill(process.pid, "SIGKILL");\n',
+  );
   const mutation = await variant("Modify the scratch artifact",
     'import { appendFileSync } from "node:fs";\nappendFileSync("tests/seat limit.test.mjs", "\\n// changed");\nexport const limit = (value) => Math.min(value, 6);\n');
   await git("switch", "--detach", testAt);
