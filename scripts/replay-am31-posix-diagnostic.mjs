@@ -21,13 +21,13 @@ function replaceOnce(text, before, after) {
   return text.replace(before, after);
 }
 
-// Reuse the stock replay and keep its SIGTERM. Repair the test fixture only
+// Reuse the stock replay. Isolate an OS-terminated child in the fixture only
 // in an external directory so the frozen CLI and checkout remain untouched.
 const diagnosticRoot = await mkdtemp(join(tmpdir(), "agentmesh AM-28 POSIX diagnostic "));
 const overlayFixture = join(diagnosticRoot, "same-test-replay-demo.ts");
 const stockFixture = await readFile(join(candidate, "fixtures/same-test-replay-demo.ts"), "utf8");
 const before = 'process.kill(process.pid, "SIGTERM");';
-const after = 'export const limit = (value) => Math.min(value, 6);\\n' + before;
+const after = 'export const limit = (value) => Math.min(value, 6);\\n' + before.replace("SIGTERM", "SIGKILL");
 await writeFile(overlayFixture, replaceOnce(stockFixture, before, after));
 
 const stockReplay = await readFile(join(candidate, "scripts/replay-same-test.mjs"), "utf8");
@@ -50,5 +50,5 @@ assert.equal(receipt.comparison.verdict, "inconclusive");
 assert.deepEqual([receipt.base.cleanup, receipt.head.cleanup], ["removed", "removed"]);
 
 console.log(JSON.stringify({ stage: "AM-28 diagnostic", candidate: sha.trim(), cases: output.results.length,
-  fixtureAdjustment: "Added the named limit export while retaining SIGTERM", process: receipt.base.process,
+  fixtureAdjustment: "Added the named limit export and used uncatchable POSIX SIGKILL", process: receipt.base.process,
   reason: receipt.base.reasonCode, verdict: receipt.comparison.verdict, cleanup: entry.cleanup }));
