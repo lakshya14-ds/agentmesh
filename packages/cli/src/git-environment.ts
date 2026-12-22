@@ -5,6 +5,7 @@ export function gitInspectionEnvironment(cwd: string, source: NodeJS.ProcessEnv 
   const environment = Object.fromEntries(Object.entries(source).filter(([key]) => !/^GIT_/i.test(key)));
   environment["GIT_NO_LAZY_FETCH"] = "1";
   environment["GIT_NO_REPLACE_OBJECTS"] = "1";
+  environment["LC_ALL"] = "C";
 
   const count = source["GIT_CONFIG_COUNT"] ?? "";
   // The legacy parameters can override indexed config. Leave an ambiguous
