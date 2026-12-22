@@ -116,7 +116,7 @@ describe("report-loader", () => {
     expect(result.error.issues.some((issue) => issue.path === "checkpointId")).toBe(true);
   });
 
-  it("rejects invalid JSON syntax (e.g. a Markdown resume packet)", () => {
+  it("rejects invalid JSON syntax (e.g. a Markdown resume packet) without raw Markdown backticks", () => {
     const result = parseReportJson("# AgentMesh Resume Packet\n- not json\n", {
       kind: "file",
       fileName: "RESUME.md",
@@ -125,6 +125,24 @@ describe("report-loader", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.kind).toBe("invalid-json");
+    expect(result.error.guidance).not.toContain("`");
+  });
+
+  it("rejects unsupported CLI-only report kinds with a dedicated diagnostic", () => {
+    const result = parseReportJson(JSON.stringify({ kind: "review-delta-report", schemaVersion: 1 }), {
+      kind: "file",
+      fileName: "compare.json",
+      sizeBytes: 50,
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.kind).toBe("invalid-schema");
+    expect(result.error.title).toBe("Unsupported report kind");
+    expect(result.error.message).toContain("review-delta-report");
+    expect(result.error.guidance).toContain("AM-26 through AM-30");
+    expect(result.error.issues).toEqual([
+      { path: "kind", message: 'Unsupported report kind "review-delta-report".' },
+    ]);
   });
 
   it("enforces the 2 MB size cap before calling file.text()", async () => {

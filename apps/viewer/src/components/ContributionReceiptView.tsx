@@ -404,7 +404,7 @@ function GitObservationSection({
       </dl>
 
       <div className="mt-3">
-        <CheckoutCard label="Observed checkout" checkout={gitObservation.checkout} />
+        <CheckoutCard label="Observed checkout" checkout={gitObservation.checkout} headingLevel="h5" />
       </div>
 
       <div className="mt-3 min-w-0">
@@ -546,17 +546,17 @@ function HistoricalCheckSection({
       )}
 
       <details className="mt-2.5 text-xs text-text-secondary">
-        <summary className="cursor-pointer font-medium text-ink">
+        <summary className="cursor-pointer rounded-sm font-medium text-ink">
           Check config fingerprint
         </summary>
-        <code className="mt-1 block rounded border border-border-subtle bg-surface px-2 py-1 font-mono text-[11px] text-ink wrap-anywhere">
+        <code className="mt-1.5 block rounded border border-border-subtle bg-surface px-2 py-1.5 font-mono text-[11px] text-ink wrap-anywhere">
           {checkReceipt.checkConfigFingerprint}
         </code>
       </details>
 
       <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        <CheckoutCard label="Run start checkout" checkout={checkReceipt.startCheckout} />
-        <CheckoutCard label="Run end checkout" checkout={checkReceipt.endCheckout} />
+        <CheckoutCard label="Run start checkout" checkout={checkReceipt.startCheckout} headingLevel="h5" />
+        <CheckoutCard label="Run end checkout" checkout={checkReceipt.endCheckout} headingLevel="h5" />
       </div>
 
       <p className="mt-2 text-[11px] leading-relaxed text-text-muted">
@@ -808,16 +808,21 @@ export function ContributionReceiptView({
 
   function handleFilterChange(next: RoleFilter) {
     setRoleFilter(next);
-    if (
-      selectedRecordId &&
-      !receipt.records.some(
-        (record) =>
-          record.id === selectedRecordId &&
-          matchesRoleFilter(record, next, checkMap, verifierMatch),
-      )
-    ) {
+    const nextList = receipt.records.filter((record) =>
+      matchesRoleFilter(record, next, checkMap, verifierMatch),
+    );
+    if (selectedRecordId && !nextList.some((record) => record.id === selectedRecordId)) {
       setSelectedRecordId(null);
     }
+    const label =
+      next === "all"
+        ? "All"
+        : next === "unknown"
+          ? "Needs review / Unknown"
+          : ROLE_LABELS[next];
+    onAnnounce?.(
+      `Showing ${nextList.length} of ${receipt.records.length} contribution records for filter ${label}.`,
+    );
   }
 
   function handleSelectRecord(recordId: string) {
@@ -855,7 +860,7 @@ export function ContributionReceiptView({
   ];
 
   return (
-    <article className="space-y-4" aria-label="Contribution receipt">
+    <article className="min-w-0 space-y-4" aria-label="Contribution receipt">
       {/* Task & session context header */}
       <section
         aria-labelledby="contribution-task-title"

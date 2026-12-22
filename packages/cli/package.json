@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./disposable-git": {
+      "types": "./dist/disposable-git.d.ts",
+      "import": "./dist/disposable-git.js"
+    },
     "./git": {
       "types": "./dist/git.d.ts",
       "import": "./dist/git.js"

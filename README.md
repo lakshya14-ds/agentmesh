@@ -8,10 +8,9 @@
 
 1. Build and start the local viewer:
    ```sh
-   corepack enable
-   pnpm install --frozen-lockfile
-   pnpm build
-   pnpm --filter viewer preview
+   corepack pnpm install --frozen-lockfile
+   corepack pnpm -r run build
+   corepack pnpm --filter viewer preview
    ```
    Open the printed `http://127.0.0.1` URL in Chrome.
 2. Inspect a report using any of three routes:
@@ -39,7 +38,15 @@
 | [docs/CONTRACTS_V1.md](docs/CONTRACTS_V1.md) | Shared wire formats, JSON fixtures, CLI defaults and downstream agent handoff |
 | [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) | Five days, owners, prerequisites, task IDs and acceptance gates |
 | [docs/TEST_PLAN.md](docs/TEST_PLAN.md) | Required test cases, CI and benchmark method |
+| [docs/RECONCILIATION_CONTRACT.md](docs/RECONCILIATION_CONTRACT.md) | Reconcile checkpoints and refresh a named check |
+| [docs/CONTRIBUTION_RECEIPT_CONTRACT.md](docs/CONTRIBUTION_RECEIPT_CONTRACT.md) | Capture and export contribution receipts |
+| [docs/REVIEW_DELTA.md](docs/REVIEW_DELTA.md) | Record a review scope and compare it across commits |
 | [docs/DEPENDENCY_RECEIPTS.md](docs/DEPENDENCY_RECEIPTS.md) | Committed dependency comparisons, rationale format, and Windows replay |
+| [docs/SAME_TEST_REPLAY.md](docs/SAME_TEST_REPLAY.md) | Pinned test comparison, disposable runner, and Windows replay |
+| [docs/KEEP_ONE_UNDO_ONE.md](docs/KEEP_ONE_UNDO_ONE.md) | Preview reversing a selected change in a disposable checkout |
+| [docs/MERGE_REHEARSAL.md](docs/MERGE_REHEARSAL.md) | Run a named check on two pinned commits and their trial merge |
+| [docs/AGENTMESH_POST_AM14_EXECUTION_PLAN.md](docs/AGENTMESH_POST_AM14_EXECUTION_PLAN.md) | Integration milestones and release acceptance checklist |
+| [docs/AM31_VERIFICATION.md](docs/AM31_VERIFICATION.md) | Observed AM-31 checks and remaining release gates |
 | [docs/DEMO_SUBMISSION.md](docs/DEMO_SUBMISSION.md) | Fixture, 3-minute script, Devpost and release checklist |
 | [docs/AM14_DEMO.md](docs/AM14_DEMO.md) | Demo rehearsal, pitch, architecture, and voiceover |
 | [docs/AM01_AM14_AUDIT.md](docs/AM01_AM14_AUDIT.md) | Acceptance evidence, audit fixes, and remaining release gates |
@@ -63,7 +70,7 @@ pnpm smoke
 pnpm test:regression
 ```
 
-`smoke` and `test:regression` import the compiled package, so run them after `pnpm build`. If `pnpm` is not shimmed on `PATH`, prefix commands with `corepack` (for example `corepack pnpm --filter viewer preview`). CI runs the same sequence on Ubuntu and Windows. See [the build log](docs/BUILD_LOG.md) for pre-event history and verification records.
+`smoke` and `test:regression` import the compiled package, so run them after `pnpm build`. With no `pnpm` shim on `PATH`, run the workspace build with `corepack pnpm -r run build` and use `corepack pnpm` for the other commands. CI runs the same sequence on Ubuntu and Windows. See [the build log](docs/BUILD_LOG.md) for pre-event history and verification records.
 
 ## Generate and replay a handoff
 
@@ -76,6 +83,10 @@ Run `pnpm build`, then `pnpm demo:replay` to create a disposable fixture, captur
 After `pnpm build`, run `pnpm demo:reconcile` for a zero-key replay with two linked source worktrees. It prints the JSON paths for the pre-merge review, integrated review, failed check on C, and passing check on D. The original stale verdicts and pending work stay visible in the final report. For the commands to reconcile your own checkpoints and run a guarded check, see the [reconciliation CLI guide](docs/RECONCILIATION_CONTRACT.md#reconcile-and-refresh-a-check).
 
 Open the local viewer and import the path printed for `beforeIntegration`, `integratedAfterCheck`, `correctedAfterCheck`, or `independentCheck`. Follow a shared check's source links to inspect the original verdicts. The replay also prints a `comparison` file for the two-verifier baseline. See the [AM-22 observations and release gates](docs/AM22_RESULTS.md).
+
+### Rehearse a merge
+
+Run a configured named check on two pinned local commits and their trial merge. See the [Merge Rehearsal guide](docs/MERGE_REHEARSAL.md) for the command, receipt and offline seats replay.
 
 ### Export a resume packet (including budget spillover)
 
@@ -113,8 +124,6 @@ When spillover occurs:
 
 Both bind to `127.0.0.1` and serve bundled local assets only.
 
-## Current checkpoint
+## Release verification
 
-The existing `v0.1.0-hackathon` tag points to `b43f1c6`. Its zero-key reviewer path exports JSON and Markdown from the same replay. The [AM-01 through AM-14 audit](docs/AM01_AM14_AUDIT.md) records the verification results and the fixes in the working tree.
-
-The [AM-14 demo](docs/AM14_DEMO.md) has been rehearsed locally. Public playback and repository access remain release gates.
+See the [AM-31 verification record](docs/AM31_VERIFICATION.md) for the checked revisions, platform results and remaining release gates. The earlier `v0.1.0-hackathon` tag points to `b43f1c6`. The [AM-01 through AM-14 audit](docs/AM01_AM14_AUDIT.md) and [AM-14 demo](docs/AM14_DEMO.md) preserve the earlier evidence.

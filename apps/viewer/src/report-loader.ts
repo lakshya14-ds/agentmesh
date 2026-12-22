@@ -169,7 +169,7 @@ export function parseReportJson(rawText: string, origin: ReportOrigin): ReportLo
         kind: "invalid-json",
         title: "Invalid JSON file",
         message: "The selected file could not be parsed as valid JSON.",
-        guidance: "Verify you selected an exported JSON report (such as `.agentmesh/report.json`), not a Markdown resume packet or truncated output.",
+        guidance: "Verify you selected an exported JSON report (such as .agentmesh/report.json), not a Markdown resume packet or truncated output.",
         ...ctx,
         issues: [{ path: "(root)", message: detail }],
       },
@@ -177,6 +177,29 @@ export function parseReportJson(rawText: string, origin: ReportOrigin): ReportLo
   }
 
   const parsedKind = isPlainObject(parsed) ? parsed.kind : undefined;
+  if (
+    typeof parsedKind === "string" &&
+    parsedKind !== "reconciliation-report" &&
+    parsedKind !== "contribution-receipt"
+  ) {
+    return {
+      ok: false,
+      error: {
+        kind: "invalid-schema",
+        title: "Unsupported report kind",
+        message: `Found kind "${parsedKind}", which this viewer does not render.`,
+        guidance:
+          "This viewer supports v1 verify reports, reconciliation-report, and contribution-receipt JSON files. Inspect AM-26 through AM-30 CLI receipts in their CLI JSON or Markdown output.",
+        ...ctx,
+        issues: [
+          {
+            path: "kind",
+            message: `Unsupported report kind "${parsedKind}".`,
+          },
+        ],
+      },
+    };
+  }
   const schema =
     parsedKind === "reconciliation-report"
       ? reconciliationReportSchema

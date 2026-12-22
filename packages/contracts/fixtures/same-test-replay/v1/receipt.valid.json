@@ -1,0 +1,54 @@
+{
+  "kind": "same-test-replay",
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-21T19:02:40.785Z",
+  "artifact": {
+    "path": "tests/seat limit.test.mjs",
+    "sourceCommit": "f9375076d7da39019effb5173dd2fda13aec042e",
+    "blob": "fcf65b74604e3410cb4b799e99d03dfe7bea0d85",
+    "sha256": "e14e48af6e3700c55b142b479ec467c4489d03b77ef9ce4be9c50e3c36334e01"
+  },
+  "check": {
+    "name": "unit",
+    "configFingerprint": "679cb13ab330a89d9e18fd0a8f06b5479f50ffcda196c130ee385cd120d67516",
+    "expectedFailure": "clamps seats to six"
+  },
+  "base": {
+    "commit": "e42063441a482a5878e9fbc57ffed3e3a3d2e06f",
+    "status": "assertion-failed",
+    "reasonCode": "ASSERTION_FAILED",
+    "process": {
+      "status": "failed",
+      "exitCode": 1
+    },
+    "selectedTest": "assertion-failed",
+    "assertionFailures": [
+      "clamps seats to six"
+    ],
+    "startHead": "e42063441a482a5878e9fbc57ffed3e3a3d2e06f",
+    "endHead": "e42063441a482a5878e9fbc57ffed3e3a3d2e06f",
+    "artifactBefore": "e14e48af6e3700c55b142b479ec467c4489d03b77ef9ce4be9c50e3c36334e01",
+    "artifactAfter": "e14e48af6e3700c55b142b479ec467c4489d03b77ef9ce4be9c50e3c36334e01",
+    "cleanup": "removed"
+  },
+  "head": {
+    "commit": "ffd690798f9fc2cae974faa18914cae35dbf5114",
+    "status": "passed",
+    "reasonCode": "TEST_PASSED",
+    "process": {
+      "status": "passed",
+      "exitCode": 0
+    },
+    "selectedTest": "passed",
+    "assertionFailures": [],
+    "startHead": "ffd690798f9fc2cae974faa18914cae35dbf5114",
+    "endHead": "ffd690798f9fc2cae974faa18914cae35dbf5114",
+    "artifactBefore": "e14e48af6e3700c55b142b479ec467c4489d03b77ef9ce4be9c50e3c36334e01",
+    "artifactAfter": "e14e48af6e3700c55b142b479ec467c4489d03b77ef9ce4be9c50e3c36334e01",
+    "cleanup": "removed"
+  },
+  "comparison": {
+    "verdict": "expected-fail-to-pass",
+    "reasonCode": "EXPECTED_ASSERTION_REPRODUCED"
+  }
+}
