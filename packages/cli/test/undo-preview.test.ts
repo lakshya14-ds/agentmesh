@@ -1,11 +1,18 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { access, appendFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { Command } from "commander";
 import { expect, onTestFinished, test } from "vitest";
-import { createUndoPreviewFixture, UNDO_PREVIEW_CONFIG_PATH, UNDO_PREVIEW_SPACED_PATH } from "../../../fixtures/undo-preview-demo.js";
+import {
+  createUndoPreviewFixture,
+  UNDO_PREVIEW_CONFIG_PATH,
+  UNDO_PREVIEW_LATIN1_BASE_BYTES,
+  UNDO_PREVIEW_LATIN1_PATH,
+  UNDO_PREVIEW_SPACED_PATH,
+} from "../../../fixtures/undo-preview-demo.js";
 import { contributionHandlers } from "../src/contribution.js";
 import { withDisposableCheckout } from "../src/disposable-git.js";
 import { GitRepository } from "../src/git.js";
@@ -71,9 +78,23 @@ test("validates the representative report fixture and pure Git parsers", async (
   const sample = JSON.parse(await readFile(new URL("../../../fixtures/undo-preview-report.valid.json", import.meta.url), "utf8"));
   expect(undoPreviewReportSchema.parse(sample).outcome).toBe("clean");
 
-  expect(parseCommitHeaderParents(`tree ${"a".repeat(40)}\nauthor A\n\nparent ${"b".repeat(40)}\n`)).toEqual([]);
-  expect(parseCommitHeaderParents(`tree ${"a".repeat(40)}\nparent ${"b".repeat(40)}\nparent ${"c".repeat(40)}\n\nmsg`))
+  expect(parseCommitHeaderParents(Buffer.from(`tree ${"a".repeat(40)}\nauthor A\n\nparent ${"b".repeat(40)}\n`))).toEqual([]);
+  expect(parseCommitHeaderParents(Buffer.from(`tree ${"a".repeat(40)}\nparent ${"b".repeat(40)}\nparent ${"c".repeat(40)}\n\nmsg`)))
     .toEqual(["b".repeat(40), "c".repeat(40)]);
+  expect(parseCommitHeaderParents(Buffer.concat([
+    Buffer.from(`tree ${"a".repeat(40)}\nparent ${"b".repeat(40)}\nauthor Ren`, "ascii"),
+    Buffer.from([0xe9]),
+    Buffer.from(` <r@example.invalid>\nencoding ISO-8859-1\n\nCaf`, "ascii"),
+    Buffer.from([0xe9]),
+    Buffer.from(`\nparent ${"c".repeat(40)}\n`, "ascii"),
+  ]))).toEqual(["b".repeat(40)]);
+  expect(() => parseCommitHeaderParents(Buffer.from("parent abc\n\n"))).toThrow();
+  expect(() => parseCommitHeaderParents(Buffer.concat([
+    Buffer.from("parent "),
+    Buffer.alloc(40, 0xe1),
+    Buffer.from("\n\n"),
+  ]))).toThrow();
+  expect(() => parseCommitHeaderParents(Buffer.from(`parent ${"b".repeat(40)} \n\n`))).toThrow();
 
   const unmerged = [
     `100644 ${"1".repeat(40)} 1\tdocs/feature notes.md`,
@@ -90,7 +111,7 @@ test("validates the representative report fixture and pure Git parsers", async (
 test("previews a clean reversal, validates the patch independently, and preserves receiving state", { timeout: 60_000 }, async () => {
   const { temp, fixture, repo, taskId, recA } = await setup();
   const before = await snapshotState(fixture.root, fixture.git);
-  const { report, patchText } = await createUndoPreview(repo, {
+  const { report, patchBytes } = await createUndoPreview(repo, {
     task: taskId, record: recA, commit: fixture.commitA, target: fixture.commitB, patchExported: true,
   });
   expect(report.outcome).toBe("clean");
@@ -105,7 +126,7 @@ test("previews a clean reversal, validates the patch independently, and preserve
   expect(await snapshotState(fixture.root, fixture.git)).toEqual(before);
 
   const patchPath = join(temp, "undo-a.patch");
-  await writeFile(patchPath, patchText!, "utf8");
+  await writeFile(patchPath, patchBytes!);
   const checkRoot = join(temp, "apply check");
   await mkdir(checkRoot);
   await runFile("git", ["init", "--template=", "--object-format=sha1"], { cwd: checkRoot, windowsHide: true });
@@ -131,7 +152,7 @@ test("reports conflicts with literal unmerged paths, empty reversals, and explic
   expect(conflict.report.reasonCode).toBe("REVERSAL_CONFLICT");
   expect(conflict.report.conflictPaths).toEqual([UNDO_PREVIEW_SPACED_PATH, UNDO_PREVIEW_CONFIG_PATH]);
   expect(conflict.report.patch).toBeNull();
-  expect(conflict.patchText).toBeNull();
+  expect(conflict.patchBytes).toBeNull();
   expect(undoPreviewExitCode(conflict.report)).toBe(0);
 
   const empty = await createUndoPreview(repo, {
@@ -139,7 +160,7 @@ test("reports conflicts with literal unmerged paths, empty reversals, and explic
   });
   expect(empty.report.outcome).toBe("empty-reversal");
   expect(empty.report.reasonCode).toBe("REVERSAL_EMPTY");
-  expect(empty.patchText).toBeNull();
+  expect(empty.patchBytes).toBeNull();
 
   const mergeRefused = await createUndoPreview(repo, {
     task: taskId, record: recMerge, commit: fixture.commitMerge, target: fixture.commitMerge,
@@ -308,4 +329,72 @@ test("enforces protected outputs, collision checks, and non-overwrite on CLI reg
     "--out", conflictJson, "--patch-out", conflictPatch,
   ], { from: "user" });
   await expect(access(conflictPatch)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("handles legacy ISO-8859-1 commit messages and raw Latin-1 text patches without corruption", { timeout: 60_000 }, async () => {
+  const { temp, fixture, repo, store, taskId } = await setup();
+
+  // Regression 1: ISO-8859-1 commit message with literal byte 0xE9.
+  const { stdout: rawMsgCommit } = await runFile(
+    "git",
+    ["--no-optional-locks", "cat-file", "commit", fixture.commitLatin1Message],
+    { cwd: fixture.root, encoding: "buffer", windowsHide: true },
+  );
+  expect(rawMsgCommit.includes(Buffer.from("encoding ISO-8859-1\n", "ascii"))).toBe(true);
+  expect(rawMsgCommit.includes(0xe9)).toBe(true);
+
+  await fixture.git(["switch", "--detach", fixture.commitLatin1Message]);
+  const recLatin1Msg = await contributionHandlers.recordEdit({ repo, store }, {
+    task: taskId, tool: "fixture-latin1-msg", role: "implement",
+    base: fixture.base, head: fixture.commitLatin1Message,
+    paths: ["src/latin1-msg.mjs"], singleWriter: true,
+  });
+
+  // Regression 2: ordinary text edit containing raw Latin-1 byte 0xE9.
+  await fixture.git(["switch", "--detach", fixture.commitLatin1Patch]);
+  const recLatin1Patch = await contributionHandlers.recordEdit({ repo, store }, {
+    task: taskId, tool: "fixture-latin1-patch", role: "implement",
+    base: fixture.commitLatin1PatchBase, head: fixture.commitLatin1Patch,
+    paths: [UNDO_PREVIEW_LATIN1_PATH], singleWriter: true,
+  });
+
+  await fixture.git(["switch", "main"]);
+  const before = await snapshotState(fixture.root, fixture.git);
+
+  const msgPreview = await createUndoPreview(repo, {
+    task: taskId, record: recLatin1Msg, commit: fixture.commitLatin1Message, target: fixture.commitLatin1MessageTarget,
+  });
+  expect(msgPreview.report.outcome).toBe("clean");
+  expect(msgPreview.report.reasonCode).toBe("REVERSAL_CLEAN");
+  expect(msgPreview.report.parentCommit).toBe(fixture.base);
+  expect(msgPreview.report.cleanup).toEqual({ preview: "removed", validation: "removed" });
+  expect(undoPreviewExitCode(msgPreview.report)).toBe(0);
+
+  const patchPreview = await createUndoPreview(repo, {
+    task: taskId, record: recLatin1Patch, commit: fixture.commitLatin1Patch, target: fixture.commitLatin1PatchTarget,
+    patchExported: true,
+  });
+  expect(patchPreview.report.outcome).toBe("clean");
+  expect(patchPreview.report.reasonCode).toBe("REVERSAL_CLEAN");
+  expect(patchPreview.report.parentCommit).toBe(fixture.commitLatin1PatchBase);
+  expect(undoPreviewExitCode(patchPreview.report)).toBe(0);
+  const patchBuf = patchPreview.patchBytes!;
+  expect(patchBuf.includes(Buffer.from("GIT binary patch", "ascii"))).toBe(false);
+  expect(patchBuf.includes(0xe9)).toBe(true);
+  expect(patchPreview.report.patch?.byteLength).toBe(patchBuf.length);
+  expect(patchPreview.report.patch?.sha256).toBe(createHash("sha256").update(patchBuf).digest("hex"));
+
+  const patchFile = join(temp, "latin1.patch");
+  await writeFile(patchFile, patchBuf);
+  const checkRoot = join(temp, "latin1 apply check");
+  await mkdir(checkRoot);
+  await runFile("git", ["init", "--template=", "--object-format=sha1"], { cwd: checkRoot, windowsHide: true });
+  await runFile("git", ["fetch", "--no-tags", "--", fixture.root, fixture.commitLatin1PatchTarget], { cwd: checkRoot, windowsHide: true });
+  await runFile("git", ["checkout", "--detach", fixture.commitLatin1PatchTarget, "--"], { cwd: checkRoot, windowsHide: true });
+  await runFile("git", ["apply", "--check", "--index", "--whitespace=nowarn", "--", patchFile], { cwd: checkRoot, windowsHide: true });
+  await runFile("git", ["apply", "--index", "--whitespace=nowarn", "--", patchFile], { cwd: checkRoot, windowsHide: true });
+  expect(await readFile(join(checkRoot, UNDO_PREVIEW_LATIN1_PATH))).toEqual(UNDO_PREVIEW_LATIN1_BASE_BYTES);
+  expect(await readFile(join(checkRoot, "src/latin1-patch-keep.mjs"), "utf8")).toBe("export const keepLatin1Adjacent = true;\n");
+
+  expect(await snapshotState(fixture.root, fixture.git)).toEqual(before);
 });

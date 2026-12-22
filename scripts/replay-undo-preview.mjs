@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { execFile } from "node:child_process";
 import console from "node:console";
+import { createHash } from "node:crypto";
 import { access, appendFile, cp, mkdir, mkdtemp, readFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { promisify } from "node:util";
-import { createUndoPreviewFixture, UNDO_PREVIEW_CONFIG_PATH, UNDO_PREVIEW_SPACED_PATH } from "../fixtures/undo-preview-demo.ts";
+import {
+  createUndoPreviewFixture,
+  UNDO_PREVIEW_CONFIG_PATH,
+  UNDO_PREVIEW_LATIN1_BASE_BYTES,
+  UNDO_PREVIEW_LATIN1_PATH,
+  UNDO_PREVIEW_SPACED_PATH,
+} from "../fixtures/undo-preview-demo.ts";
 
 const runFile = promisify(execFile);
 const cli = resolve("packages/cli/dist/index.js");
@@ -82,6 +90,22 @@ const recMerge = await runCli(fixture.root, [
   "--base", fixture.commitB, "--head", fixture.commitMerge,
 ]);
 assert.equal(recMerge.code, 0, recMerge.stderr);
+
+await fixture.git(["switch", "--detach", fixture.commitLatin1Message]);
+const recLatin1Msg = await runCli(fixture.root, [
+  "contribution", "record-edit", "--task", taskId, "--tool", "fixture-latin1-msg", "--role", "implement",
+  "--base", fixture.base, "--head", fixture.commitLatin1Message,
+  "--paths", "src/latin1-msg.mjs", "--single-writer",
+]);
+assert.equal(recLatin1Msg.code, 0, recLatin1Msg.stderr);
+
+await fixture.git(["switch", "--detach", fixture.commitLatin1Patch]);
+const recLatin1Patch = await runCli(fixture.root, [
+  "contribution", "record-edit", "--task", taskId, "--tool", "fixture-latin1-patch", "--role", "implement",
+  "--base", fixture.commitLatin1PatchBase, "--head", fixture.commitLatin1Patch,
+  "--paths", UNDO_PREVIEW_LATIN1_PATH, "--single-writer",
+]);
+assert.equal(recLatin1Patch.code, 0, recLatin1Patch.stderr);
 
 await fixture.git(["switch", "main"]);
 const beforeAll = await snapshotSource(fixture.root);
@@ -199,12 +223,64 @@ const overwrite = await runCli(fixture.root, [
 assert.equal(overwrite.code, 2);
 assert.equal(await readFile(cleanJsonPath, "utf8"), originalCleanBytes);
 
+// 8. Legacy ISO-8859-1 commit message regression (raw byte 0xE9 in commit object).
+const { stdout: rawLatin1CommitObj } = await runFile(
+  "git", ["--no-optional-locks", "cat-file", "commit", fixture.commitLatin1Message],
+  { cwd: fixture.root, encoding: "buffer", windowsHide: true },
+);
+assert.ok(rawLatin1CommitObj.includes(Buffer.from("encoding ISO-8859-1\n", "ascii")), "missing encoding header");
+assert.ok(rawLatin1CommitObj.includes(0xe9), "missing raw 0xE9 byte in commit message");
+const latin1MsgJsonPath = join(outDir, "latin1-commit-msg.json");
+const latin1MsgPatchPath = join(outDir, "latin1-commit-msg.patch");
+const latin1MsgRes = await runCli(fixture.root, [
+  "undo-preview", "--task", taskId, "--record", recLatin1Msg.stdout,
+  "--commit", fixture.commitLatin1Message, "--target", fixture.commitLatin1MessageTarget,
+  "--out", latin1MsgJsonPath, "--patch-out", latin1MsgPatchPath,
+]);
+assert.equal(latin1MsgRes.code, 0, latin1MsgRes.stderr);
+const latin1MsgReport = JSON.parse(await readFile(latin1MsgJsonPath, "utf8"));
+assert.equal(latin1MsgReport.outcome, "clean");
+assert.equal(latin1MsgReport.reasonCode, "REVERSAL_CLEAN");
+assert.equal(latin1MsgReport.parentCommit, fixture.base);
+assert.deepEqual(latin1MsgReport.cleanup, { preview: "removed", validation: "removed" });
+assert.deepEqual(await snapshotSource(fixture.root), beforeAll);
+
+// 9. Raw Latin-1 text edit patch regression (byte 0xE9 preserved through export and validation).
+const latin1PatchJsonPath = join(outDir, "latin1-patch.json");
+const latin1PatchPath = join(outDir, "latin1-patch.patch");
+const latin1PatchRes = await runCli(fixture.root, [
+  "undo-preview", "--task", taskId, "--record", recLatin1Patch.stdout,
+  "--commit", fixture.commitLatin1Patch, "--target", fixture.commitLatin1PatchTarget,
+  "--out", latin1PatchJsonPath, "--patch-out", latin1PatchPath,
+]);
+assert.equal(latin1PatchRes.code, 0, latin1PatchRes.stderr);
+const latin1PatchReport = JSON.parse(await readFile(latin1PatchJsonPath, "utf8"));
+assert.equal(latin1PatchReport.outcome, "clean");
+assert.equal(latin1PatchReport.reasonCode, "REVERSAL_CLEAN");
+assert.equal(latin1PatchReport.parentCommit, fixture.commitLatin1PatchBase);
+const latin1PatchBuf = await readFile(latin1PatchPath);
+assert.ok(!latin1PatchBuf.includes(Buffer.from("GIT binary patch", "ascii")), "expected an ordinary text diff");
+assert.ok(latin1PatchBuf.includes(0xe9), "exported patch dropped Latin-1 byte 0xE9");
+assert.equal(latin1PatchBuf.length, latin1PatchReport.patch.byteLength);
+assert.equal(createHash("sha256").update(latin1PatchBuf).digest("hex"), latin1PatchReport.patch.sha256);
+
+const latin1ValidationRoot = join(parent, "validation latin1 checkout");
+await mkdir(latin1ValidationRoot, { recursive: true });
+await runGit(latin1ValidationRoot, ["init", "--template=", "--object-format=sha1"]);
+await runGit(latin1ValidationRoot, ["fetch", "--no-tags", "--", fixture.root, fixture.commitLatin1PatchTarget]);
+await runGit(latin1ValidationRoot, ["checkout", "--detach", fixture.commitLatin1PatchTarget, "--"]);
+await runGit(latin1ValidationRoot, ["apply", "--check", "--index", "--whitespace=nowarn", "--", latin1PatchPath]);
+await runGit(latin1ValidationRoot, ["apply", "--index", "--whitespace=nowarn", "--", latin1PatchPath]);
+assert.deepEqual(await readFile(join(latin1ValidationRoot, UNDO_PREVIEW_LATIN1_PATH)), UNDO_PREVIEW_LATIN1_BASE_BYTES);
+assert.equal(await readFile(join(latin1ValidationRoot, "src/latin1-patch-keep.mjs"), "utf8"), "export const keepLatin1Adjacent = true;\n");
+
 // Confirm receiving checkout, refs, index bytes, status, and evidence never changed.
 assert.deepEqual(await snapshotSource(fixture.root), beforeAll);
 
 console.log(JSON.stringify({
   root: fixture.root,
   validationRoot,
+  latin1ValidationRoot,
   outDir,
   commits: {
     base: fixture.base,
@@ -214,12 +290,19 @@ console.log(JSON.stringify({
     commitAlreadyReverted: fixture.commitAlreadyReverted,
     commitDiverged: fixture.commitDiverged,
     commitMerge: fixture.commitMerge,
+    commitLatin1Message: fixture.commitLatin1Message,
+    commitLatin1MessageTarget: fixture.commitLatin1MessageTarget,
+    commitLatin1PatchBase: fixture.commitLatin1PatchBase,
+    commitLatin1Patch: fixture.commitLatin1Patch,
+    commitLatin1PatchTarget: fixture.commitLatin1PatchTarget,
   },
   taskId,
   records: {
     commitA: recA.stdout,
     commitB: recB.stdout,
     commitMerge: recMerge.stdout,
+    commitLatin1Message: recLatin1Msg.stdout,
+    commitLatin1Patch: recLatin1Patch.stdout,
   },
   artifacts: {
     cleanJson: cleanJsonPath,
@@ -231,11 +314,19 @@ console.log(JSON.stringify({
     divergedJson: divergedJsonPath,
     mismatchJson: mismatchJsonPath,
     shallowJson: shallowJsonPath,
+    latin1MsgJson: latin1MsgJsonPath,
+    latin1MsgPatch: latin1MsgPatchPath,
+    latin1PatchJson: latin1PatchJsonPath,
+    latin1PatchFile: latin1PatchPath,
   },
   validatedResult: {
     maxSeatsRestoredTo10: /maxSeats:\s*10/u.test(validatedConfig),
     retriesKeptAt5: /retries:\s*5/u.test(validatedConfig),
     adjacentModuleIntact: validatedAdjacent === "export const adjacentFeature = true;\n",
     spacedNotesRestored: validatedNotes === "# Feature notes\n\nBaseline summary.\n",
+    latin1MsgParentMatched: latin1MsgReport.parentCommit === fixture.base,
+    latin1PatchByte0xE9Preserved: latin1PatchBuf.includes(0xe9),
+    latin1PatchOrdinaryTextDiff: !latin1PatchBuf.includes(Buffer.from("GIT binary patch", "ascii")),
+    latin1PatchDigestMatched: createHash("sha256").update(latin1PatchBuf).digest("hex") === latin1PatchReport.patch.sha256,
   },
 }, null, 2));

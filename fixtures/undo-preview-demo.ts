@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { appendFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, unlink, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,6 +8,9 @@ import { promisify } from "node:util";
 const runFile = promisify(execFile);
 export const UNDO_PREVIEW_SPACED_PATH = "docs/feature notes.md";
 export const UNDO_PREVIEW_CONFIG_PATH = "src/config.mjs";
+export const UNDO_PREVIEW_LATIN1_PATH = "docs/cafe notes.md";
+export const UNDO_PREVIEW_LATIN1_BASE_BYTES = Buffer.from("Baseline caf\xe9 note.\n", "latin1");
+export const UNDO_PREVIEW_LATIN1_EDIT_BYTES = Buffer.from("Baseline caf\xe9 note.\nAdded r\xe9sum\xe9 entry.\n", "latin1");
 
 export type UndoPreviewFixture = {
   root: string;
@@ -18,6 +21,11 @@ export type UndoPreviewFixture = {
   commitMerge: string;
   commitDiverged: string;
   commitAlreadyReverted: string;
+  commitLatin1Message: string;
+  commitLatin1MessageTarget: string;
+  commitLatin1PatchBase: string;
+  commitLatin1Patch: string;
+  commitLatin1PatchTarget: string;
   git: (args: string[], timestamp?: string) => Promise<string>;
 };
 
@@ -157,8 +165,41 @@ export async function createUndoPreviewFixture(destination?: string): Promise<Un
   await git(["merge", "--no-ff", "--no-verify", "--no-gpg-sign", "-m", "M: merge diverged into main", "diverged"], "2026-12-22T03:06:00Z");
   const commitMerge = await git(["rev-parse", "HEAD"]);
 
+  // Regression 1: single-parent commit with ISO-8859-1 commitEncoding and raw 0xE9 byte in message.
+  await git(["switch", "--create", "latin1-msg", base]);
+  await writeFile(join(root, "src/latin1-msg.mjs"), "export const cafe = true;\n");
+  await git(["add", "--", "src/latin1-msg.mjs"]);
+  const latin1MsgFile = join(root, ".git", "latin1-msg.txt");
+  await writeFile(latin1MsgFile, Buffer.from("Add caf\xe9 helper\n", "latin1"));
+  await git(["-c", "i18n.commitEncoding=ISO-8859-1", "commit", "--no-verify", "--no-gpg-sign", "-F", latin1MsgFile], "2026-12-22T03:07:00Z");
+  await unlink(latin1MsgFile);
+  const commitLatin1Message = await git(["rev-parse", "HEAD"]);
+  await writeFile(join(root, "src/latin1-msg-keep.mjs"), "export const keepAdjacent = true;\n");
+  await git(["add", "--", "src/latin1-msg-keep.mjs"]);
+  await git(["commit", "--no-verify", "--no-gpg-sign", "-m", "Keep adjacent after latin1 commit message"], "2026-12-22T03:08:00Z");
+  const commitLatin1MessageTarget = await git(["rev-parse", "HEAD"]);
+
+  // Regression 2: ordinary text edit containing Latin-1 byte 0xE9 emitted in unified text diff.
+  await git(["switch", "--create", "latin1-patch", base]);
+  await writeFile(join(root, UNDO_PREVIEW_LATIN1_PATH), UNDO_PREVIEW_LATIN1_BASE_BYTES);
+  await git(["add", "--", UNDO_PREVIEW_LATIN1_PATH]);
+  await git(["commit", "--no-verify", "--no-gpg-sign", "-m", "Seed Latin-1 notes baseline"], "2026-12-22T03:09:00Z");
+  const commitLatin1PatchBase = await git(["rev-parse", "HEAD"]);
+  await writeFile(join(root, UNDO_PREVIEW_LATIN1_PATH), UNDO_PREVIEW_LATIN1_EDIT_BYTES);
+  await git(["add", "--", UNDO_PREVIEW_LATIN1_PATH]);
+  await git(["commit", "--no-verify", "--no-gpg-sign", "-m", "Add Latin-1 notes line"], "2026-12-22T03:10:00Z");
+  const commitLatin1Patch = await git(["rev-parse", "HEAD"]);
+  await writeFile(join(root, "src/latin1-patch-keep.mjs"), "export const keepLatin1Adjacent = true;\n");
+  await git(["add", "--", "src/latin1-patch-keep.mjs"]);
+  await git(["commit", "--no-verify", "--no-gpg-sign", "-m", "Keep adjacent after Latin-1 text edit"], "2026-12-22T03:11:00Z");
+  const commitLatin1PatchTarget = await git(["rev-parse", "HEAD"]);
+
   await git(["switch", "main"]);
-  return { root, base, commitA, commitB, commitConflict, commitMerge, commitDiverged, commitAlreadyReverted, git };
+  return {
+    root, base, commitA, commitB, commitConflict, commitMerge, commitDiverged, commitAlreadyReverted,
+    commitLatin1Message, commitLatin1MessageTarget, commitLatin1PatchBase, commitLatin1Patch, commitLatin1PatchTarget,
+    git,
+  };
 }
 
 const invoked = process.argv[1];

@@ -1,4 +1,4 @@
-import { lstat, unlink } from "node:fs/promises";
+import { lstat, unlink, writeFile } from "node:fs/promises";
 import type { Command } from "commander";
 import { CLI_EXIT_CODES, gitObjectIdSchema, recordIdSchema } from "@agentmesh/contracts";
 import type { GitRepository } from "./git.js";
@@ -61,7 +61,7 @@ export function registerUndoPreviewCommand(
         throw new InputError("OUTPUT_PATHS_COLLIDE: --out and --patch-out must be distinct files.");
       }
 
-      const { report, patchText } = await createUndoPreview(repo, {
+      const { report, patchBytes } = await createUndoPreview(repo, {
         task: options.task,
         record: options.record,
         commit: options.commit,
@@ -73,9 +73,9 @@ export function registerUndoPreviewCommand(
       if (Buffer.byteLength(json, "utf8") > MAX_UNDO_PREVIEW_BYTES) {
         throw new InputError("Report exceeds 2 MiB.");
       }
-      const wrotePatch = patchPath !== undefined && patchText !== null && report.outcome === "clean";
+      const wrotePatch = patchPath !== undefined && patchBytes !== null && report.outcome === "clean";
       if (wrotePatch) {
-        await writeReceiptFile(patchPath, patchText);
+        await writeFile(patchPath, patchBytes, { flag: "wx", mode: 0o600 });
       }
       try {
         if (reportPath === undefined) process.stdout.write(json);

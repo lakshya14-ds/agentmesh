@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { TextDecoder, promisify } from "node:util";
+import { promisify } from "node:util";
 import { z } from "zod";
 import {
   contributionEditObservationSchema,
@@ -160,11 +160,11 @@ export type UndoPreviewDependencies = {
 
 export type UndoPreviewResult = {
   report: UndoPreviewReport;
-  patchText: string | null;
+  patchBytes: Buffer | null;
 };
 
 type ScratchAttempt =
-  | { kind: "candidate"; patch: string; affectedPaths: string[]; expectedTree: string }
+  | { kind: "candidate"; patch: Buffer; affectedPaths: string[]; expectedTree: string }
   | { kind: "conflict"; conflictPaths: string[] }
   | { kind: "empty-reversal" }
   | { kind: "failed"; reasonCode: "SCRATCH_TIMEOUT" | "SCRATCH_INTERRUPTED" | "REVERSAL_FAILED" | "PATCH_OVERSIZED" | "INSPECTION_FAILED" };
@@ -227,14 +227,31 @@ export function parseUnmergedPaths(output: string): string[] | null {
   return [...paths].sort(compareCodeUnits);
 }
 
-/** Parse raw commit header parent lines (unaffected by shallow grafts). */
-export function parseCommitHeaderParents(rawCommit: string): string[] {
+const PARENT_HEADER_PREFIX = Buffer.from("parent ", "ascii");
+
+/** Parse raw commit header parent lines without decoding non-parent bytes (unaffected by shallow grafts or legacy encodings). */
+export function parseCommitHeaderParents(rawCommit: Buffer): string[] {
   const parents: string[] = [];
-  for (const line of rawCommit.split(/\r?\n/)) {
-    if (line === "") break;
-    if (line.startsWith("parent ")) {
-      parents.push(gitObjectIdSchema.parse(line.slice("parent ".length).trim()));
+  let offset = 0;
+  while (offset < rawCommit.length) {
+    const newline = rawCommit.indexOf(0x0a, offset);
+    const end = newline === -1 ? rawCommit.length : newline;
+    let line = rawCommit.subarray(offset, end);
+    if (line.length > 0 && line[line.length - 1] === 0x0d) {
+      line = line.subarray(0, line.length - 1);
     }
+    if (line.length === 0) break;
+    if (line.length >= PARENT_HEADER_PREFIX.length && line.subarray(0, PARENT_HEADER_PREFIX.length).equals(PARENT_HEADER_PREFIX)) {
+      const tokenBytes = line.subarray(PARENT_HEADER_PREFIX.length);
+      for (const byte of tokenBytes) {
+        if (!((byte >= 0x30 && byte <= 0x39) || (byte >= 0x61 && byte <= 0x66))) {
+          throw new Error("Malformed parent object ID in commit header");
+        }
+      }
+      parents.push(gitObjectIdSchema.parse(tokenBytes.toString("latin1")));
+    }
+    if (newline === -1) break;
+    offset = newline + 1;
   }
   return parents;
 }
@@ -254,8 +271,7 @@ async function defaultReadCommitParents(repoRoot: string, commit: string): Promi
         windowsHide: true,
       },
     );
-    const decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(stdout);
-    return parseCommitHeaderParents(decoded);
+    return parseCommitHeaderParents(stdout);
   } catch (error) {
     throw new GitInspectionError("Unable to read commit object parents", { cause: error });
   }
@@ -346,7 +362,7 @@ export async function createUndoPreview(
         reasonCode: "RECORD_COMMIT_MISMATCH",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -367,7 +383,7 @@ export async function createUndoPreview(
         reasonCode: "INSPECTION_FAILED",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
   if (!hasSelected) {
@@ -381,7 +397,7 @@ export async function createUndoPreview(
         reasonCode: "COMMIT_UNAVAILABLE",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
   if (!hasTarget) {
@@ -395,7 +411,7 @@ export async function createUndoPreview(
         reasonCode: "TARGET_UNAVAILABLE",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -414,7 +430,7 @@ export async function createUndoPreview(
         reasonCode: "INSPECTION_FAILED",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -429,7 +445,7 @@ export async function createUndoPreview(
         reasonCode: "ROOT_COMMIT",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
   if (selectedParents.length > 1) {
@@ -443,7 +459,7 @@ export async function createUndoPreview(
         reasonCode: "MERGE_COMMIT",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -462,7 +478,7 @@ export async function createUndoPreview(
           reasonCode: "TARGET_UNAVAILABLE",
           cleanup: noScratch,
         }),
-        patchText: null,
+        patchBytes: null,
       };
     }
     if (!(error instanceof GitInspectionError)) throw error;
@@ -476,7 +492,7 @@ export async function createUndoPreview(
         reasonCode: "INSPECTION_FAILED",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -491,7 +507,7 @@ export async function createUndoPreview(
         reasonCode: "COMMIT_UNAVAILABLE",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
   if (ancestry === "history-incomplete") {
@@ -505,7 +521,7 @@ export async function createUndoPreview(
         reasonCode: "HISTORY_INCOMPLETE",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
   if (ancestry === "target-not-descendant") {
@@ -519,7 +535,7 @@ export async function createUndoPreview(
         reasonCode: "TARGET_NOT_DESCENDANT",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -539,7 +555,7 @@ export async function createUndoPreview(
         reasonCode: "INSPECTION_FAILED",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
   if (!hasParent) {
@@ -553,7 +569,7 @@ export async function createUndoPreview(
         reasonCode: "HISTORY_INCOMPLETE",
         cleanup: noScratch,
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -588,18 +604,18 @@ export async function createUndoPreview(
     if (unmerged === null) return { kind: "failed", reasonCode: "INSPECTION_FAILED" };
     if (unmerged.length > 0) return { kind: "conflict", conflictPaths: unmerged };
 
-    const unstaged = await scratch.git(["diff", "--no-ext-diff", "--no-textconv"]);
+    const unstaged = await scratch.gitBytes(["diff", "--no-ext-diff", "--no-textconv"]);
     const untracked = await scratch.git(["ls-files", "--others", "--exclude-standard", "-z"]);
-    if (unstaged !== "" || untracked !== "") return { kind: "failed", reasonCode: "INSPECTION_FAILED" };
+    if (unstaged.length !== 0 || untracked !== "") return { kind: "failed", reasonCode: "INSPECTION_FAILED" };
 
     const affectedPaths = parsePathNames(await scratch.git(["diff", "--cached", "--name-only", "-z"]));
     if (affectedPaths === null) return { kind: "failed", reasonCode: "INSPECTION_FAILED" };
 
-    const patch = await scratch.git([
+    const patch = await scratch.gitBytes([
       "diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-color", "--no-textconv",
     ]);
     if (affectedPaths.length === 0 || patch.length === 0) return { kind: "empty-reversal" };
-    if (Buffer.byteLength(patch, "utf8") > MAX_UNDO_PREVIEW_PATCH_BYTES) {
+    if (patch.length > MAX_UNDO_PREVIEW_PATCH_BYTES) {
       return { kind: "failed", reasonCode: "PATCH_OVERSIZED" };
     }
 
@@ -621,7 +637,7 @@ export async function createUndoPreview(
         reasonCode: mapScratchFailure(previewRun),
         cleanup: { preview: previewRun.cleanup, validation: "not-created" },
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -638,7 +654,7 @@ export async function createUndoPreview(
         conflictPaths: attempt.conflictPaths,
         cleanup: { preview: previewRun.cleanup, validation: "not-created" },
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
   if (attempt.kind === "empty-reversal") {
@@ -652,7 +668,7 @@ export async function createUndoPreview(
         reasonCode: "REVERSAL_EMPTY",
         cleanup: { preview: previewRun.cleanup, validation: "not-created" },
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
   if (attempt.kind === "failed") {
@@ -666,7 +682,7 @@ export async function createUndoPreview(
         reasonCode: attempt.reasonCode,
         cleanup: { preview: previewRun.cleanup, validation: "not-created" },
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -698,7 +714,7 @@ export async function createUndoPreview(
         reasonCode,
         cleanup: { preview: previewRun.cleanup, validation: validationRun.cleanup },
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
@@ -713,12 +729,12 @@ export async function createUndoPreview(
         reasonCode: "PATCH_VALIDATION_FAILED",
         cleanup: { preview: previewRun.cleanup, validation: validationRun.cleanup },
       }),
-      patchText: null,
+      patchBytes: null,
     };
   }
 
-  const byteLength = Buffer.byteLength(attempt.patch, "utf8");
-  const sha256 = createHash("sha256").update(attempt.patch, "utf8").digest("hex");
+  const byteLength = attempt.patch.length;
+  const sha256 = createHash("sha256").update(attempt.patch).digest("hex");
   return {
     report: buildReport({
       contribution,
@@ -736,6 +752,6 @@ export async function createUndoPreview(
       },
       cleanup: { preview: previewRun.cleanup, validation: validationRun.cleanup },
     }),
-    patchText: attempt.patch,
+    patchBytes: attempt.patch,
   };
 }
