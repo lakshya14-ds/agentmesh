@@ -55,6 +55,37 @@ test("pins independent checkouts, ignores inherited Git redirections, and cleans
   expect(await readFile(join(root, ".git", "index"))).toEqual(originalIndex);
 });
 
+test("returns exact Git stdout bytes under the shared output bound", { timeout: 30_000 }, async () => {
+  const { root, commitA } = await sourceFixture();
+  const source = await GitRepository.open(root);
+  const sourceBefore = await source.snapshot();
+  const originalIndex = await readFile(join(root, ".git", "index"));
+  const bytes = Buffer.from([0xef, 0xbb, 0xbf, 0x61, 0xe9, 0x0d, 0x0a, 0x00, 0xff]);
+  const result = await withDisposableCheckout(root, commitA, async (scratch) => {
+    const head = await scratch.git(["rev-parse", "HEAD"]);
+    const rawHead = await scratch.gitBytes(["rev-parse", "HEAD"]);
+    const file = join(scratch.root, "raw blob");
+    await writeFile(file, bytes);
+    const blob = (await scratch.git(["hash-object", "-w", "--no-filters", "--", file])).trim();
+    const rawBlob = await scratch.gitBytes(["cat-file", "blob", blob]);
+    const invalidText = await scratch.git(["cat-file", "blob", blob]).catch((error: unknown) => error);
+
+    await writeFile(file, Buffer.alloc(4 * 1024 * 1024 + 1, 0x61));
+    const oversized = (await scratch.git(["hash-object", "-w", "--no-filters", "--", file])).trim();
+    const overLimit = await scratch.gitBytes(["cat-file", "blob", oversized]).catch((error: unknown) => error);
+    return { head, rawHead, rawBlob, invalidText, overLimit };
+  });
+  expect(result).toMatchObject({ status: "completed", cleanup: "removed" });
+  if (result.status !== "completed") throw new Error("Scratch operation did not complete");
+  const { head, rawHead, rawBlob, invalidText, overLimit } = result.value;
+  expect(rawHead).toEqual(Buffer.from(head, "utf8"));
+  expect(rawBlob).toEqual(bytes);
+  expect(invalidText).toMatchObject({ reason: "error" });
+  expect(overLimit).toMatchObject({ cause: { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" } });
+  expect(await source.snapshot()).toEqual(sourceBefore);
+  expect(await readFile(join(root, ".git", "index"))).toEqual(originalIndex);
+});
+
 test("reports cleanup failure and preserves a directory that replaced the owned scratch root", { timeout: 30_000 }, async () => {
   const { root, commitA } = await sourceFixture();
   const temp = await realpath(tmpdir());
