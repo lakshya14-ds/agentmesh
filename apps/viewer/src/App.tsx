@@ -82,11 +82,19 @@ export function App() {
     fileInputRef.current?.click();
   }
 
+  function clearClaimFragment() {
+    if (window.location.hash.startsWith("#claim-")) {
+      const { pathname, search } = window.location;
+      window.history.replaceState(window.history.state, "", pathname + search);
+    }
+  }
+
   function applyLoadedResult(
     nextReport: LoadedReport,
     origin: ReportOrigin,
     announcement: string,
   ) {
+    clearClaimFragment();
     if ("kind" in nextReport) {
       if (nextReport.kind === "contribution-receipt") {
         setViewerState({ status: "contribution", report: nextReport, origin });
@@ -103,6 +111,7 @@ export function App() {
   }
 
   function applyErrorResult(error: ReportLoadError) {
+    clearClaimFragment();
     setViewerState({ status: "error", error });
     setActiveFilter("all");
     setSelectedClaimId(null);
@@ -279,7 +288,7 @@ export function App() {
             <p className="mt-2 text-sm leading-relaxed text-text-secondary">
               Import <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-xs text-ink">.agentmesh/report.json</code>{" "}
               from <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-xs text-ink">agentmesh verify</code> or a JSON file exported with{" "}
-              <code className="rounded bg-surface-muted px-1 py-0.5 font-mono text-xs text-ink">resume --report-out</code>.
+              <code className="whitespace-nowrap rounded bg-surface-muted px-1 py-0.5 font-mono text-xs text-ink">resume --report-out</code>.
               Files stay in browser memory and are validated against the shared v1 contract.
             </p>
             <p className="mt-2 text-xs text-text-muted">
@@ -417,7 +426,25 @@ export function App() {
             />
           </div>
         )}
-        {viewerState.status === "reconciled" && <ReconciliationView report={viewerState.report} />}
+        {viewerState.status === "reconciled" && (
+          <div className="space-y-4">
+            {viewerState.origin.kind === "file" && (
+              <div
+                role="note"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3.5 py-2 text-xs text-text-secondary"
+              >
+                <p className="min-w-0 wrap-anywhere">
+                  Imported local file:{" "}
+                  <span className="font-mono font-semibold text-ink">
+                    {viewerState.origin.fileName}
+                  </span>
+                </p>
+                <span className="text-[11px] text-text-muted">Kept in browser memory</span>
+              </div>
+            )}
+            <ReconciliationView report={viewerState.report} />
+          </div>
+        )}
         {viewerState.status === "loaded" && statusCounts && (
           <div className="space-y-4">
             {/* Origin banner */}
@@ -711,10 +738,14 @@ export function App() {
                     className="rounded-xl border border-dashed border-border-strong bg-surface/60 p-5 text-center"
                   >
                     <p className="text-sm font-semibold text-ink">
-                      Select a claim to inspect its evidence
+                      {viewerState.report.results.length === 0
+                        ? "No claims to inspect"
+                        : "Select a claim to inspect its evidence"}
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-text-muted">
-                      Choose any row with click, tap, or keyboard (Enter / Space) to view its full claim ID, reason codes, evidence IDs, and recommended next action.
+                      {viewerState.report.results.length === 0
+                        ? "This report contains zero evaluated claims."
+                        : "Choose any row with click, tap, or keyboard (Enter / Space) to view its full claim ID, reason codes, evidence IDs, and recommended next action."}
                     </p>
                   </aside>
                 )}
