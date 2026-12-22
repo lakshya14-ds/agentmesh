@@ -78,6 +78,9 @@ jobs:
             baseCleanup: report.base.cleanup, headCleanup: report.head.cleanup,
           } }));
           NODE
+      - name: AM-28 POSIX diagnostic with a valid fixture module
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node ../harness/scripts/replay-am31-posix-diagnostic.mjs .
       - name: AM-29 Keep One, Undo One
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/replay-undo-preview.mjs
