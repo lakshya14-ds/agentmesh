@@ -462,3 +462,26 @@ The validated `clean-preview.json` export is committed as [undo-preview-report.v
 - `node scripts/replay-same-test.mjs` passed all 16 AM-28 receipt scenarios (`expected-fail-to-pass`, `pass-to-pass`, `fail-to-fail`, and inconclusive cases) with clean scratch cleanup.
 - Initial test failures were resolved (`utcTimestampSchema` is not re-exported from `@agentmesh/contracts`, so `z.iso.datetime()` was used; `maxSeats` and `retries` in the fixture were separated into non-overlapping hunks), along with ESLint rules for unused initializers and explicit Node imports in the replay script.
 - Hosted CI, Ubuntu, and live-provider checks were skipped (local Windows candidate run). Reports and raw logs remain local.
+
+## AM-29 · Keep One, Undo One local acceptance
+
+The maintainer approved `55039bc6be454ed87a1d28b51804bba914d31b8a`. It was merged locally as `319d6974effb8b69775a3dc908a00bb480408c30` on `codex/am29-local-merge`, with `b9c7a0de9d88026218d702edc4222c1a3b2bcc24` (the AM-28 integration tip) as the first parent and the approved candidate as the second. Git verified that the merge tree matches the candidate exactly.
+
+`node scripts/replay-undo-preview.mjs` passed against the merged build in a fresh Windows fixture with spaces in its paths. Task `AM29-keep-one-undo-one` reproduced clean, conflicting and empty reversals, explicit refusals, shallow-history handling and output protection.
+
+| Latin-1 regression | Observed result | Patch SHA-256 |
+|---|---|---|
+| ISO-8859-1 commit message | Commit `933e902693a939cc2aa382d72cb24d6d69678c89` contained an `encoding ISO-8859-1` header and literal `0xE9` in its message. The preview found parent `ff16c36d1f81cb4afdf306cea9b39b41c2ac9179`, exited 0 with `REVERSAL_CLEAN` and exported 247 bytes for `src/latin1-msg.mjs`. | `7106428012b6444a14c68a7499ab13d60eb025f67410b354efdd14b51524e642` |
+| Ordinary Latin-1 text diff | Commit `9b7e4281c5004fd797b2a66ab2e30bb4f7cf7f3a` had parent `17c862945e4d0440a78209b7f0b0f5daea386569`. The preview exited 0 with `REVERSAL_CLEAN` and exported a 257-byte text patch for `docs/cafe notes.md` with literal `0xE9`. Applying it in a separate checkout restored the exact original bytes and kept the adjacent edit. | `62a9ddbe77cf8bbea6bc79f2eb33dcd4593ddb8dd7589e5cc9c8afbe7b92b030` |
+
+Both previews removed their preview and validation checkouts. The reported lengths and SHA-256 digests matched the exported patch files. Independent fixtures reproduced both cases through the merged CLI. The exported patches matched native `git revert --no-commit` staged diffs byte-for-byte, and applying each patch in a separate checkout produced the same index tree and preserved the adjacent edit. Source HEAD, refs, index bytes, status and AgentMesh state were preserved. Replay JSON and patch files remain local to the disposable fixtures.
+
+Final checks ran on Windows with Git `2.50.0.windows.1`, Node `24.24.0` and pnpm `11.25.0` through Corepack.
+
+- `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and Git diff checks passed.
+- `pnpm exec vitest run packages/cli/test/undo-preview.test.ts packages/cli/test/disposable-git.test.ts` passed 11/11 across 2 files. `pnpm test` passed 211/211 across 28 files.
+- `pnpm smoke` passed 5/5 checks and `pnpm test:regression` passed 3/3 scenarios.
+- `pnpm demo:replay` reproduced the four expected verifier outcomes. `pnpm demo:reconcile` recorded two receiving check invocations and zero stale-guard invocations.
+- `node scripts/replay-same-test.mjs` passed all 16 Windows AM-28 receipt scenarios.
+
+AM-29 local acceptance is complete. Ubuntu, hosted CI, live providers and the POSIX-only child-signal fixture were outside this Windows run.
