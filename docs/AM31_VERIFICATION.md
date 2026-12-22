@@ -1,4 +1,4 @@
-# AM-31 Windows verification
+# AM-31 verification
 
 The first AM-31 verification pass used a fresh Windows clone of the accepted AM-30 integration tip `97cb409ddec253403385282edc2cc7c3bfb1cfb3`. Its merge commit is `319ff3b009c1743378d14504301c688f7370fc33` and that merge tree matches candidate `fd0aa43b55996bfd081ea626b1d9d07be23072b3`. The clone and the fixtures used paths containing spaces.
 
@@ -40,8 +40,20 @@ node scripts/replay-merge-rehearsal.mjs
 
 The generated fixture receipts and replay summaries stayed local. The feature guides link the already committed examples.
 
+## Linux and hosted CI for 2b2319c
+
+The requested CI revision was `2b2319c76a5e9182d4cf527f2217714ed12fe8dc` on `codex/am31-integration-release`. The [existing CI workflow](../.github/workflows/ci.yml) starts Ubuntu and Windows jobs on a push or pull request. Each job checks out the revision and runs the frozen install, lint, typecheck, tests, build, smoke, regression and both core demos.
+
+| Gate | Observed status | Evidence |
+| --- | --- | --- |
+| Linux fresh-clone gates | Blocked, zero gates executed | `wsl.exe --list --quiet` exited 1 and reported WSL is not installed. No Docker, Podman or other local Linux VM runner was available. |
+| GitHub Actions for this exact revision | Zero runs | The direct GitHub Actions API returned `total_count: 0` when filtered by the full commit SHA before and after the push attempts. |
+| Approved CI branch push | Blocked | A read-only `git ls-remote` confirmed the branch was absent. Two HTTPS push attempts exited 128 because Git could not connect to `github.com:443`. The HTTP/1.1 retry failed on its remote read with the same connection error before issuing a push. |
+
+The earlier fresh Windows clone remains the only executed platform gate for this release baseline. No hosted Ubuntu or Windows job supplied results for the requested revision. The current workflow runs the core gates. The standalone feature replays require separate Linux execution to complete the plan's full platform matrix.
+
 ## Remaining release verification
 
-- Run the fresh-clone gates on Linux and record hosted CI status. WSL was unavailable on the Windows review machine.
-- Verify the viewer's offline import, keyboard navigation and narrow layout on the release revision.
-- Verify signed-out source and demo access and record release and submission evidence under the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist). Live provider calls were outside this offline pass.
+1. Restore authenticated GitHub push connectivity and publish the approved SHA to the dedicated CI branch. Record the exact run URL and per-job results. Run the standalone feature replays from the same SHA on an available Linux host and record the platform-specific results.
+2. The Day 5 plan assigns Antigravity the viewer's offline import, keyboard navigation, narrow layout, video capture and signed-out playback checks. Muse Code records actual benchmark data, fixture outputs and README examples.
+3. After the release gates, the maintainer completes AM-22 and AM-15, records signed-out source and demo access and submission evidence, and tags the scope actually exercised. See the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist).
