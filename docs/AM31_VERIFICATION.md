@@ -42,18 +42,19 @@ The generated fixture receipts and replay summaries stayed local. The feature gu
 
 ## Linux and hosted CI for 2b2319c
 
-The requested CI revision was `2b2319c76a5e9182d4cf527f2217714ed12fe8dc` on `codex/am31-integration-release`. The [existing CI workflow](../.github/workflows/ci.yml) starts Ubuntu and Windows jobs on a push or pull request. Each job checks out the revision and runs the frozen install, lint, typecheck, tests, build, smoke, regression and both core demos.
+The approved retry created `origin/codex/am31-integration-release` at `2b2319c76a5e9182d4cf527f2217714ed12fe8dc`. `git ls-remote --refs` confirmed the exact ref. The prior HTTPS push failures and local WSL blocker are recorded in `067f33304557dcaf1d42e2e19042e18b19e739e7`.
 
-| Gate | Observed status | Evidence |
-| --- | --- | --- |
-| Linux fresh-clone gates | Blocked, zero gates executed | `wsl.exe --list --quiet` exited 1 and reported WSL is not installed. No Docker, Podman or other local Linux VM runner was available. |
-| GitHub Actions for this exact revision | Zero runs | The direct GitHub Actions API returned `total_count: 0` when filtered by the full commit SHA before and after the push attempts. |
-| Approved CI branch push | Blocked | A read-only `git ls-remote` confirmed the branch was absent. Two HTTPS push attempts exited 128 because Git could not connect to `github.com:443`. The HTTP/1.1 retry failed on its remote read with the same connection error before issuing a push. |
+[Hosted CI run 51040798680](https://github.com/lakshya14-ds/agentmesh/actions/runs/51040798680) was triggered by that branch push. Attempt 1 completed successfully on the exact SHA. GitHub's job and step metadata confirmed clean checkout, pinned setup, frozen install, lint, typecheck, tests, build, smoke, regression and both core demos on both hosted platforms. The counts below came from the two job logs.
 
-The earlier fresh Windows clone remains the only executed platform gate for this release baseline. No hosted Ubuntu or Windows job supplied results for the requested revision. The current workflow runs the core gates. The standalone feature replays require separate Linux execution to complete the plan's full platform matrix.
+| Hosted job | Result | Vitest | Smoke | Regression | Reconciliation replay |
+| --- | --- | --- | --- | --- | --- |
+| [Ubuntu](https://github.com/lakshya14-ds/agentmesh/actions/runs/51040798680/job/157588163345) | Success | 219 passed, 0 failed, 0 skipped across 30 files in 20.86 s | 5 passed | 3 passed | 2 receiving invocations and 0 stale-guard invocations |
+| [Windows](https://github.com/lakshya14-ds/agentmesh/actions/runs/51040798680/job/157588162490) | Success | 219 passed, 0 failed, 0 skipped across 30 files in 206.86 s | 5 passed | 3 passed | 2 receiving invocations and 0 stale-guard invocations |
+
+The hosted Ubuntu checkout establishes the Linux core gate. The [workflow](../.github/workflows/ci.yml) covers the core demos. The separate AM-25 through AM-30 compiled CLI feature routes were observed in the earlier Windows local pass. The standalone Linux feature runs, including the AM-28 POSIX child-signal replay, remain unverified. WSL is unavailable on the Windows review host.
 
 ## Remaining release verification
 
-1. Restore authenticated GitHub push connectivity and publish the approved SHA to the dedicated CI branch. Record the exact run URL and per-job results. Run the standalone feature replays from the same SHA on an available Linux host and record the platform-specific results.
-2. The Day 5 plan assigns Antigravity the viewer's offline import, keyboard navigation, narrow layout, video capture and signed-out playback checks. Muse Code records actual benchmark data, fixture outputs and README examples.
-3. After the release gates, the maintainer completes AM-22 and AM-15, records signed-out source and demo access and submission evidence, and tags the scope actually exercised. See the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist).
+1. Run all six compiled feature routes on an authorized Linux host at the same release SHA, including the four standalone scripts above, and record platform-specific counts and artifacts.
+2. Antigravity runs the final Chrome viewer review for v1, reconciliation and contribution imports, keyboard navigation, offline operation and narrow layout. Record actual source and demo access in a signed-out Chrome context, and complete the Day 5 playback evidence.
+3. Muse Code records actual benchmark data, fixture outputs and README examples. The maintainer completes AM-22 and AM-15, records signed-out evidence and submission details, and tags the scope actually exercised. See the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist).
