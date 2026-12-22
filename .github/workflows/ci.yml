@@ -1,34 +1,92 @@
-name: CI
+name: AM-31 Linux feature replays
 
 on:
   push:
-  pull_request:
+    branches: [codex/am31-linux-replays]
 
 permissions:
   contents: read
 
 jobs:
-  checks:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  feature-replays:
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: candidate
+    env:
+      EXPECTED_SHA: 78eb96a971ebffc84dd4ca57d42850f25fe807f0
+      GEMINI_API_KEY: ""
+      GOOGLE_API_KEY: ""
     steps:
-      - uses: actions/checkout@v6
+      - name: Check out verification harness
+        uses: actions/checkout@v6
         with:
+          path: harness
+          persist-credentials: false
+      - name: Check out the frozen AM-31 candidate
+        uses: actions/checkout@v6
+        with:
+          ref: 78eb96a971ebffc84dd4ca57d42850f25fe807f0
+          path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version-file: .node-version
+          node-version-file: candidate/.node-version
           package-manager-cache: false
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
-      - run: pnpm smoke
-      - run: pnpm test:regression
-      - run: pnpm demo:replay
-      - run: pnpm demo:reconcile
+      - name: Verify exact Linux checkout and build
+        id: build
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(uname -s)" = Linux
+          test -z "$(git status --porcelain)"
+          printf 'Frozen checkout: %s\n' "$(git show -s --format='%H %T')"
+          uname -srm
+          node --version
+          corepack enable
+          pnpm --version
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: AM-25 Contribution Receipts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node ../harness/scripts/replay-am31-contribution-review.mjs . AM-25
+      - name: AM-26 Review Delta
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node ../harness/scripts/replay-am31-contribution-review.mjs . AM-26
+      - name: AM-27 Dependency Receipts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/replay-dependency-receipt.mjs
+      - name: AM-28 Same-Test Replay including POSIX signal
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          node scripts/replay-same-test.mjs > "$RUNNER_TEMP/am28-replay.json"
+          node --input-type=module - "$RUNNER_TEMP/am28-replay.json" <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFile } from "node:fs/promises";
+          const result = JSON.parse(await readFile(process.argv[2], "utf8"));
+          assert.equal(process.platform, "linux");
+          assert.equal(result.results.length, 17);
+          const posix = result.results.find((entry) => entry.label === "interrupted child");
+          assert.ok(posix, "POSIX interrupted child case must run on Linux");
+          const report = JSON.parse(await readFile(posix.path, "utf8"));
+          assert.equal(report.base.reasonCode, "TEST_INTERRUPTED");
+          assert.deepEqual(report.base.process, { status: "interrupted", exitCode: null });
+          assert.equal(report.comparison.verdict, "inconclusive");
+          console.log(JSON.stringify({ stage: "AM-28", cases: result.results.length, posix: {
+            reasonCode: report.base.reasonCode, process: report.base.process, verdict: report.comparison.verdict,
+            baseCleanup: report.base.cleanup, headCleanup: report.head.cleanup,
+          } }));
+          NODE
+      - name: AM-29 Keep One, Undo One
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/replay-undo-preview.mjs
+      - name: AM-30 Merge Rehearsal
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node scripts/replay-merge-rehearsal.mjs
+      - name: Verify the frozen checkout stayed clean
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+          git diff --check
