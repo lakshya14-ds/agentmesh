@@ -55,9 +55,9 @@ The hosted Ubuntu checkout establishes the Linux core gate. The [workflow](../.g
 
 ## Remaining release verification
 
-1. Correct the stock AM-28 POSIX fixture and rerun the standalone Linux matrix on the next approved candidate. The frozen candidate passed five routes, with the stock AM-28 failure documented below.
-2. Confirm the intended reviewers can access the private source through an approved route. Anonymous access returned HTTP 404. AM-31 demo verification is deferred by the maintainer.
-3. The approved viewer changes are frozen and both hosted jobs passed on the exact candidate SHA. See the final candidate record below.
+1. Stock AM-28 POSIX interruption and the six-route Linux feature matrix passed on frozen candidate `6539210f0ffc43f86321f5338930586333124833` (see [AM-28 POSIX fixture fix and final gates](#am-28-posix-fixture-fix-and-final-gates-6539210) below). The earlier `78eb96a` stock failure remains preserved above under its own SHA.
+2. Confirm the intended reviewers can access the private source through an approved route. Repository visibility remained `Private` (prior anonymous access returned HTTP 404). AM-31 demo verification is deferred by the maintainer.
+3. Both hosted core CI jobs (`ubuntu-latest` and `windows-latest`) passed on `6539210f0ffc43f86321f5338930586333124833`.
 4. Muse Code records actual benchmark data, fixture outputs and README examples. The maintainer completes AM-22 and AM-15, decides on PR/merge/visibility/release tag scope, and records the release checklist under the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist).
 
 ## Antigravity independent audit (Dec 22, 2026)
@@ -172,3 +172,70 @@ The stock POSIX fixture omits the named `limit` export required by the pinned te
 An authenticated request returned the [exact source commit](https://github.com/lakshya14-ds/agentmesh/commit/78eb96a971ebffc84dd4ca57d42850f25fe807f0). Repository metadata confirmed private visibility. Anonymous HTTPS requests returned HTTP 404 for the repository, candidate commit and releases page. Intended reviewer access through an approved private route remains unverified. The maintainer deferred AM-31 demo verification.
 
 **Remaining release blockers.** Correct the checked-in AM-28 POSIX fixture and rerun the stock Linux suite on the next approved candidate SHA. Establish and verify source access for intended reviewers. Record AM-31 demo evidence when the maintainer resumes that work.
+
+## AM-28 POSIX fixture fix and final gates (`6539210`)
+
+On prior candidate `78eb96a971ebffc84dd4ca57d42850f25fe807f0` (tree `b3c631e5f2ff3da763e09592dcf46262935247c9`), [stock Linux replay run 51104669991](https://github.com/lakshya14-ds/agentmesh/actions/runs/51104669991/job/157808753019) failed AM-28 because the `interrupted` variant in `fixtures/same-test-replay-demo.ts` called `process.kill(process.pid, "SIGTERM")` without exporting `limit`, causing ESM linking to fail before the signal ran (`TEST_SETUP_OR_EXECUTION_FAILED`, exit `1`). A [valid-export SIGTERM diagnostic](https://github.com/lakshya14-ds/agentmesh/actions/runs/51105534643/job/157811821451) still exited `0` because the pinned Node test runner handles `SIGTERM`, while an [isolated SIGKILL diagnostic](https://github.com/lakshya14-ds/agentmesh/actions/runs/51106161420/job/157814003118) passed all 17 cases.
+
+### Candidate and harness refs
+
+- **Candidate (`codex/am31-integration-release`):** `6539210f0ffc43f86321f5338930586333124833` (parent `7d5bc1c4575df5cc24ee1b2da4c1b821d5bd5952`, tree `d745b6eff6b28ace5e1f56ecdf3338fbfba00201`, subject `fix(am-28): exercise real POSIX interruption in replay fixture`).
+- **Only changed file in candidate:** `fixtures/same-test-replay-demo.ts` (`+6/-1`), exporting `limit` and sending uncatchable `SIGKILL` to the synthetic child process while preserving the CRLF test artifact, `scripts/replay-same-test.mjs`, CLI, runner, receipt schema, and release CI workflow.
+- **Linux harness (`codex/am31-linux-replays`):** `3817f31e6480451397a702b8a831a80736a197ed` (parent `e395d850ef436d6015799cc0edd5e10dc076186b`, tree `1881e398c399342a6607878185897b668f391d62`, subject `ci: run stock AM-28 POSIX replay on candidate 6539210`). Updated `.github/workflows/ci.yml` (`+5/-5`) to pin `EXPECTED_SHA`, `EXPECTED_TREE`, and the separate `candidate` checkout to `6539210`, assert `cleanup` equals `["removed", "removed"]` on AM-28, and remove the historical `AM-28 POSIX diagnostic with a valid fixture module` step.
+- **Verified remote refs:** `git ls-remote --refs origin` confirmed `codex/am31-integration-release` at `6539210f0ffc43f86321f5338930586333124833` and `codex/am31-linux-replays` at `3817f31e6480451397a702b8a831a80736a197ed`. This verification-doc commit stays local so the remote release candidate ref remains pinned to the tested SHA.
+- **Transient connectivity notes:** Git HTTPS calls on the Windows host hit intermittent port 443 TCP timeouts (~21 s) between pushes: post-push `ls-remote` after `6539210` timed out once, the initial harness `ls-remote` timed out once before succeeding, and the first harness push hung under global `http.lowspeedlimit=0` / `http.lowspeedtime=999999` (canceled after the push had already landed on GitHub, confirmed by `Everything up-to-date` on retry). A final `ls-remote` verified both refs cleanly on attempt 1.
+
+### Local Windows validation (`6539210` pre-commit diff)
+
+Runtime: Node `v24.24.0` (from the pinned AM-13 temp toolchain, since system `PATH` remained `v24.13.0`), `corepack pnpm` `11.25.0`, `GEMINI_API_KEY` and `GOOGLE_API_KEY` unset.
+
+| Command | Observed Windows result |
+| --- | --- |
+| `node --version` / `corepack pnpm --version` / `corepack pnpm exec node --version` | `v24.24.0` / `11.25.0` / `v24.24.0` |
+| `corepack pnpm install --frozen-lockfile` | Exit 0 (264 packages reused from local store, supply-chain policy check passed, 4 s) |
+| `corepack pnpm exec vitest run --maxWorkers=2 packages/contracts/test/same-test-replay.test.ts packages/cli/test/disposable-git.test.ts packages/cli/test/capture.test.ts` | Exit 0 — 3/3 files, 13/13 tests passed (14.31 s) |
+| `corepack pnpm lint` | Exit 0 (`eslint . --max-warnings 0`) |
+| `corepack pnpm typecheck` | Exit 0 |
+| `corepack pnpm test --maxWorkers=2` | Exit 0 — 30/30 files, 221/221 tests passed, 0 failed, 0 skipped (125.72 s) |
+| `corepack pnpm -r run build` | Exit 0 (5 of 6 workspace projects built; viewer bundle built in 383 ms) |
+| `corepack pnpm smoke` | Exit 0 — 5 passed |
+| `corepack pnpm test:regression` | Exit 0 — 3 passed |
+| `node scripts/replay-same-test.mjs` | Exit 0 — 16/16 Windows cases passed; POSIX `interrupted child` skipped on `win32` |
+| `git diff --check` | Exit 0 |
+
+### Hosted core CI (`6539210f0ffc43f86321f5338930586333124833`)
+
+[GitHub Actions run 51111921677](https://github.com/lakshya14-ds/agentmesh/actions/runs/51111921677) (`CI`, run `#15`, event `push`, branch `codex/am31-integration-release`, attempt `1`) completed `Success` in `6m 46s`. Both matrix jobs passed all 16 steps on Node `v24.24.0` and pnpm `11.25.0` with zero failures or retries. Counts below came from the completed job logs inspected in the signed-in Chrome session.
+
+| Hosted platform | Result & duration | Vitest | Smoke | Regression | `demo:replay` | `demo:reconcile` |
+| --- | --- | --- | --- | --- | --- | --- |
+| [Ubuntu (`checks (ubuntu-latest)`)](https://github.com/lakshya14-ds/agentmesh/actions/runs/51111921677/job/157834238365) | Success (`1m 26s`, 16/16 steps) | 30/30 files, 221 passed, 0 failed, 0 skipped (`28.46 s`) | 5 passed | 3 passed | 4 golden verdicts (`FILE_UNCHANGED`, `TEST_COMMIT_CHANGED`, `DECLARED_PENDING`, `EVIDENCE_MISSING`) | `receivingInvocations: 2`, `staleGuardInvocations: 0` |
+| [Windows (`checks (windows-latest)`)](https://github.com/lakshya14-ds/agentmesh/actions/runs/51111921677/job/157834237510) | Success (`6m 41s`, 16/16 steps) | 30/30 files, 221 passed, 0 failed, 0 skipped (`243.87 s`) | 5 passed | 3 passed | 4 golden verdicts (`FILE_UNCHANGED`, `TEST_COMMIT_CHANGED`, `DECLARED_PENDING`, `EVIDENCE_MISSING`) | `receivingInvocations: 2`, `staleGuardInvocations: 0` |
+
+### Standalone Ubuntu feature matrix (harness `3817f31` -> candidate `6539210`)
+
+[GitHub Actions run 51112187797](https://github.com/lakshya14-ds/agentmesh/actions/runs/51112187797) (`AM-31 Linux feature replays`, run `#16`, event `push`, branch `codex/am31-linux-replays`, attempt `1`, job [`157835185749`](https://github.com/lakshya14-ds/agentmesh/actions/runs/51112187797/job/157835185749)) completed `Success` in `1m 12s` (job `1m 5s`, 16/16 steps). The diagnostic overlay step was confirmed absent. The build log verified `Frozen checkout: 6539210f0ffc43f86321f5338930586333124833 d745b6eff6b28ace5e1f56ecdf3338fbfba00201`, `Linux 7.0.0-1024-azure x86_64`, Node `v24.24.0`, pnpm `11.25.0`, frozen install (`+263`), build, and clean post-run checkout.
+
+| Feature | Command | Linux result |
+| --- | --- | --- |
+| AM-25 Contribution Receipts | `node ../harness/scripts/replay-am31-contribution-review.mjs . AM-25` | **Passed** (`4s`). 4 records (`check-run`, `implement`, `review`), 1 bound check, `declared` and `Unknown` attribution, repeated export refused without overwrite, 5 records on append-only second export, receiving check `TEST_COMMIT_CHANGED`. |
+| AM-26 Review Delta | `node ../harness/scripts/replay-am31-contribution-review.mjs . AM-26` | **Passed** (`2s`). Fresh `TEST_PASS_MATCHED`, stale `TEST_COMMIT_CHANGED`, paths `FILE_UNCHANGED`/`PATH_CHANGED`/`PATH_REMOVED`, `newPathsOutsideScope: ["new notes.md"]`, unrelated `target-not-descendant`. |
+| AM-27 Dependency Receipts | `node scripts/replay-dependency-receipt.mjs` | **Passed** (`4s`). 2 manifests, 4 dependency changes, 1 linked / 3 missing rationales, lockfile-only and metadata-only `true`, dirty comparison byte-identical, partial exit `3` (3 preserved rows, 1 unverifiable rationale), unavailable/overwrite exit `3`, preserved state. |
+| AM-28 Same-Test Replay | `node scripts/replay-same-test.mjs` | **Passed** (`11s`). **17/17 actual Linux cases**, including `interrupted child` directly from the checked-in fixture. |
+| AM-29 Keep One, Undo One | `node scripts/replay-undo-preview.mjs` | **Passed** (`6s`). Clean/conflict/empty/refusals/shallow, `maxSeatsRestoredTo10`, `retriesKeptAt5`, `adjacentModuleIntact`, `spacedNotesRestored`, `latin1MsgParentMatched`, `latin1PatchByte0xE9Preserved`, `latin1PatchOrdinaryTextDiff`, and `latin1PatchDigestMatched` all `true`. |
+| AM-30 Merge Rehearsal | `node scripts/replay-merge-rehearsal.mjs` | **Passed** (`8s`). Combined failure merge `38152a9b1ecc3fefb46324a7f99a6a929716b31d` (tree `989883e6e12d154653ea3676f771412543836181`) `["passed","passed","failed"]`; conflict `src/max-seats.mjs` `["passed","passed"]` (0 combined); combined pass merge `401267292966dcf4036d2fb8319b25d4208a3087` (tree `e0fe877b40de099074ac043a1309d1e6f1b6e919`) `["passed","passed","passed"]`; refusals (`RIGHT_ALREADY_IN_LEFT`, `INPUT_UNAVAILABLE`, `HISTORY_UNRELATED`, `HISTORY_INCOMPLETE`, `CHECK_TIMEOUT`); 5 output refusals; state preserved and scratch cleaned. |
+
+Sanitized AM-28 POSIX receipt summary logged by [job 157835185749](https://github.com/lakshya14-ds/agentmesh/actions/runs/51112187797/job/157835185749) ([raw private logs](https://github.com/lakshya14-ds/agentmesh/commit/3817f31e6480451397a702b8a831a80736a197ed/checks/157835185749/logs)):
+
+```json
+{"stage":"AM-28","cases":17,"posix":{"reasonCode":"TEST_INTERRUPTED","process":{"status":"interrupted","exitCode":null},"verdict":"inconclusive","baseCleanup":"removed","headCleanup":"removed"}}
+```
+
+### Technical gate status and remaining release blockers
+
+All technical gates for candidate `6539210f0ffc43f86321f5338930586333124833` passed (local Windows gates, hosted Ubuntu and Windows core CI, and all 6/6 standalone Linux feature routes including 17/17 AM-28 POSIX cases).
+
+**Remaining release blockers.**
+1. **Reviewer source access:** Repository visibility badge still reads `Private` in the signed-in Chrome session (prior anonymous HTTPS checks on `78eb96a` returned HTTP 404). No visibility or permission changes were made; access for intended reviewers through an approved private route remains unverified.
+2. **AM-31 demo:** Deferred by the maintainer.
+3. **Maintainer promotion/submission tasks:** Default-branch merge/PR decision, release tag, Muse Code benchmark/README sync, AM-22/AM-15 completion, and Day 5 checklist sign-off remain with the maintainer.
