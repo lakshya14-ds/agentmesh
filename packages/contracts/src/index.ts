@@ -118,3 +118,6 @@ export {
   type DependencyRationaleInput,
   type DependencyRowReference,
 } from "./dependency-receipt.js";
+
+export { MAX_MERGE_REHEARSAL_BYTES, MERGE_REHEARSAL_VERSION, isMergeRehearsalComplete,
+  mergeCheckReason, mergeRehearsalSchema, type MergeRehearsal } from "./merge-rehearsal.js";

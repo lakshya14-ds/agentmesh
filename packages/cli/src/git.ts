@@ -189,6 +189,19 @@ export class GitRepository {
     return { kind: "missing", path };
   }
 
+  async mergeBases(left: string, right: string): Promise<{ bases: string[]; shallow: boolean }> {
+    gitObjectIdSchema.parse(left);
+    gitObjectIdSchema.parse(right);
+    const shallow = (await requireGit(this.root, ["rev-parse", "--is-shallow-repository"])).trim();
+    if (shallow !== "true" && shallow !== "false") throw new GitInspectionError("Invalid shallow history status");
+    const output = await readGit(this.root, ["merge-base", "--all", left, right], 1);
+    const bases = output === null ? [] : output.trim().split(/\s+/u);
+    if (!bases.every((base) => gitObjectIdSchema.safeParse(base).success)) {
+      throw new GitInspectionError("Invalid merge-base output");
+    }
+    return { bases: [...new Set(bases)].sort(), shallow: shallow === "true" };
+  }
+
   async hasCommit(head: string): Promise<boolean> {
     gitObjectIdSchema.parse(head);
     const object = await readGit(this.root, ["rev-parse", "--verify", "--quiet", `${head}^{commit}`], 1);

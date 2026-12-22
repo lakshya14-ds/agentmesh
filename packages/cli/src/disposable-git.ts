@@ -25,7 +25,7 @@ type OperationResult<T> =
 
 export type ScratchResult<T> = OperationResult<T> & { cleanup: ScratchCleanup };
 
-class ScratchGitError extends Error {
+export class ScratchGitError extends Error {
   constructor(readonly reason: "timeout" | "interrupted" | "error", cause: unknown) {
     super("Disposable Git operation failed", { cause });
   }
@@ -111,7 +111,7 @@ export async function withDisposableCheckout<T>(
       }
     };
     await git(["init", "--template=", `--object-format=${commit.length === 64 ? "sha256" : "sha1"}`]);
-    await git(["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--", source, commit]);
+    await git(["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--update-shallow", "--", source, commit]);
     await git(["checkout", "--detach", commit, "--"]);
     if ((await git(["rev-parse", "--verify", "HEAD^{commit}"])).trim() !== commit) throw new Error("Unexpected scratch HEAD");
     setupFinished = true;

@@ -485,3 +485,35 @@ Final checks ran on Windows with Git `2.50.0.windows.1`, Node `24.24.0` and pnpm
 - `node scripts/replay-same-test.mjs` passed all 16 Windows AM-28 receipt scenarios.
 
 AM-29 local acceptance is complete. Ubuntu, hosted CI, live providers and the POSIX-only child-signal fixture were outside this Windows run.
+
+## AM-30 · Merge Rehearsal local candidate
+
+The candidate starts at the accepted AM-29 integration tip `2e40f763254998654f8f777ee0def75c1681b9fe` on `codex/am30-merge-rehearsal` in the separate `agentmesh-am30` worktree. See the [operator guide](MERGE_REHEARSAL.md) and [validated v1 receipt](../packages/contracts/fixtures/merge-rehearsal/v1/receipt.valid.json).
+
+The compiled Windows replay uses the original seats fixture. Its history begins at `f9776ec2dfe3069afa89d3a5d7b42624f9330e17`. The left pin is fixture A, `bcddfa9b126fd934bc691ced529101ff35db31a6`. Fixture C (`933b35c85cfde49ae4821407d1ca45d45bcbe1fc`) supplies the expected A+B tree and remains distinct from the trial commit created by this run. Fixture D remains `410a35cbdd809269c5ac81d667865ccffd40f787`.
+
+| Right input | Observed Git result | Actual named checks, left / right / combined |
+| --- | --- | --- |
+| B `56cf17e187e5d9efc75df981454ec1dfbdb11cf3` | Clean, synthetic `0f8ffb20662a37820d4f5e6f30911184bcbe0578`, tree `989883e6e12d154653ea3676f771412543836181` | Pass / pass / exit 1. The observed seat-policy assertion reported that default 8 exceeds maximum 6. |
+| Competing maximum `352f6e4b71889f290cf34a20a9a79af77a191583` | Conflict at `src/max-seats.mjs` | Pass / pass / unattempted. Exactly two check invocations. |
+| Compatible default `5edbd4ddac1c02935dc8488664eb0887effd8185` | Clean, synthetic `0d8ce283fc7394fa532b09f50a9996c9c8494ce4`, tree `e0fe877b40de099074ac043a1309d1e6f1b6e919` | Pass / pass / pass. Exactly three check invocations. |
+
+The replay compared both synthetic commits' ordered parents and trees with Git observations from the actual checkouts. It verified one invocation per tested commit in distinct scratch directories and confirmed scratch removal after each command. The dirty linked source preserved its HEAD, refs, porcelain status, object count, actual index bytes, relevant file bytes and local `.agentmesh/` contents. Stdout and exclusive file export both worked. Existing, Git metadata, local state, tracked and worktree-dirtying output paths were refused, with zero additional check invocations.
+
+The replay reported already-integrated, missing, unrelated and shallow inputs separately. Available shallow-side checks ran even though the trial was withheld. Invalid names and invalid configuration were refused. A timed-out check remained distinct from a successful Git merge. Focused tests also exercised checkout mutation, spawned-process failure, scratch setup and cleanup failures, and Git timeout or interruption with partial unmerged state.
+
+The first replay required an explicit TAP reporter for the fixture's audit. The shallow case then exposed the scratch fetch's default refusal to update shallow metadata. The runner now accepts that metadata in scratch so independent observations survive. The final replay also verifies named-option and malformed-config diagnostics. An initial lint run required explicit Node imports for `process` and `URL`; the final lint pass includes those imports.
+
+### Windows verification
+
+Git `2.50.0.windows.1`, Node `24.24.0`, and pnpm `11.25.0` via Corepack. `corepack pnpm exec node --version` confirmed the Node runtime used by pnpm.
+
+- `corepack pnpm install --frozen-lockfile` passed and reused all 264 dependencies from the local store. `corepack pnpm lint`, `corepack pnpm typecheck`, and `corepack pnpm build` passed.
+- `corepack pnpm smoke` passed 5/5 checks. `corepack pnpm test:regression` passed 3/3 scenarios.
+- `corepack pnpm demo:replay` reproduced the four expected verifier outcomes. `corepack pnpm demo:reconcile` reported two receiving invocations and zero stale-guard invocations.
+- `node scripts/replay-merge-rehearsal.mjs` passed the cases above on the compiled CLI. `node scripts/replay-undo-preview.mjs` passed, including the Latin-1 message and byte-preserving patch cases. `node scripts/replay-same-test.mjs` passed all 16 Windows scenarios. `node scripts/replay-dependency-receipt.mjs` passed with four changes across two manifests, a partial result with three preserved rows and one unverified rationale, and the source-preservation guard.
+- `corepack pnpm exec vitest run --maxWorkers=2 packages/contracts/test/merge-rehearsal.test.ts packages/cli/test/merge-rehearsal.test.ts packages/cli/test/disposable-git.test.ts packages/cli/test/capture.test.ts packages/cli/test/git.test.ts packages/core/test/reconcile.test.ts packages/contracts/test/reconciliation.test.ts fixtures/reconciliation-demo.test.ts packages/cli/test/undo-preview.test.ts packages/contracts/test/same-test-replay.test.ts` passed 56/56 across 10 files.
+- `corepack pnpm test --maxWorkers=2` passed 219/219 across 30 files. The first focused run (55/56) and full run (218/219) ran alongside each other and the compiled replays. The same existing capture test hit its 20-second Windows timeout in both. Sequential reruns with two Vitest workers passed without changing the test or its timeout.
+- `git diff --check` and `git diff --cached --check` passed.
+
+Ubuntu, hosted CI, live providers and the actual POSIX child-signal fixture were outside this Windows run.

@@ -1,0 +1,88 @@
+{
+  "kind": "merge-rehearsal",
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-22T04:35:37.436Z",
+  "inputs": {
+    "left": "bcddfa9b126fd934bc691ced529101ff35db31a6",
+    "right": "56cf17e187e5d9efc75df981454ec1dfbdb11cf3",
+    "direction": "right-into-left"
+  },
+  "history": {
+    "status": "common",
+    "bases": [
+      "f9776ec2dfe3069afa89d3a5d7b42624f9330e17"
+    ]
+  },
+  "check": {
+    "name": "seat-policy",
+    "configFingerprint": "1e0738dadafe42df74eef4f98ad21a9fd2d563f238fe36aedce0337acea3cb84",
+    "cwd": "checkout-root",
+    "timeoutMs": 10000
+  },
+  "left": {
+    "observation": {
+      "commit": "bcddfa9b126fd934bc691ced529101ff35db31a6",
+      "startHead": "bcddfa9b126fd934bc691ced529101ff35db31a6",
+      "endHead": "bcddfa9b126fd934bc691ced529101ff35db31a6",
+      "process": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "reasonCode": "CHECK_PASSED"
+    },
+    "scratch": {
+      "status": "completed",
+      "failure": null,
+      "cleanup": "removed"
+    }
+  },
+  "right": {
+    "observation": {
+      "commit": "56cf17e187e5d9efc75df981454ec1dfbdb11cf3",
+      "startHead": "56cf17e187e5d9efc75df981454ec1dfbdb11cf3",
+      "endHead": "56cf17e187e5d9efc75df981454ec1dfbdb11cf3",
+      "process": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "reasonCode": "CHECK_PASSED"
+    },
+    "scratch": {
+      "status": "completed",
+      "failure": null,
+      "cleanup": "removed"
+    }
+  },
+  "trial": {
+    "outcome": "clean",
+    "reasonCode": "MERGE_CREATED",
+    "process": {
+      "status": "exited",
+      "exitCode": 0
+    },
+    "synthetic": {
+      "commit": "0f8ffb20662a37820d4f5e6f30911184bcbe0578",
+      "parents": [
+        "bcddfa9b126fd934bc691ced529101ff35db31a6",
+        "56cf17e187e5d9efc75df981454ec1dfbdb11cf3"
+      ],
+      "tree": "989883e6e12d154653ea3676f771412543836181"
+    },
+    "conflictPaths": [],
+    "scratch": {
+      "status": "completed",
+      "failure": null,
+      "cleanup": "removed"
+    }
+  },
+  "combined": {
+    "commit": "0f8ffb20662a37820d4f5e6f30911184bcbe0578",
+    "startHead": "0f8ffb20662a37820d4f5e6f30911184bcbe0578",
+    "endHead": "0f8ffb20662a37820d4f5e6f30911184bcbe0578",
+    "process": {
+      "status": "failed",
+      "exitCode": 1
+    },
+    "reasonCode": "CHECK_NONZERO_EXIT"
+  }
+}

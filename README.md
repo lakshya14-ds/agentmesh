@@ -78,6 +78,10 @@ After `pnpm build`, run `pnpm demo:reconcile` for a zero-key replay with two lin
 
 Open the local viewer and import the path printed for `beforeIntegration`, `integratedAfterCheck`, `correctedAfterCheck`, or `independentCheck`. Follow a shared check's source links to inspect the original verdicts. The replay also prints a `comparison` file for the two-verifier baseline. See the [AM-22 observations and release gates](docs/AM22_RESULTS.md).
 
+### Rehearse a merge
+
+Run a configured named check on two pinned local commits and their trial merge. See the [Merge Rehearsal guide](docs/MERGE_REHEARSAL.md) for the command, receipt and offline seats replay.
+
 ### Export a resume packet (including budget spillover)
 
 When a resume packet exceeds its 8,192-byte Markdown budget, `resume <id>` exits with code `2` and asks for `--report-out` so omitted entries keep a real full-report reference. Run the commands from the receiving fixture repository. Create both output directories before exporting, and replace the two placeholders with the absolute path to the AgentMesh checkout and the checkpoint ID from the replay you want to resume.
