@@ -57,7 +57,7 @@ The hosted Ubuntu checkout establishes the Linux core gate. The [workflow](../.g
 
 1. Run all six compiled feature routes on an authorized Linux host at the same release SHA, including the four standalone scripts above, and record platform-specific counts and artifacts.
 2. Verify signed-out access to the repository, release/tag, and published demo video in a clean Incognito Chrome context (repo is currently `Private`; no GitHub Release published yet; `agentmesh-am14-final.mp4` is local-only and demonstrates `v0.1.0-hackathon` at `b43f1c6`).
-3. After maintainer approval, freeze the reviewed viewer and documentation changes from `codex/am31-antigravity-audit` and run hosted Ubuntu and Windows CI on that exact candidate SHA.
+3. The approved viewer changes are frozen and both hosted jobs passed on the exact candidate SHA. See the final candidate record below.
 4. Muse Code records actual benchmark data, fixture outputs and README examples. The maintainer completes AM-22 and AM-15, decides on PR/merge/visibility/release tag scope, and records the release checklist under the [execution plan checklist](AGENTMESH_POST_AM14_EXECUTION_PLAN.md#completion-checklist).
 
 ## Antigravity independent audit (Dec 22, 2026)
@@ -139,4 +139,17 @@ Codex reviewed the eight-file Antigravity diff at base `39fb881a660cb931c95ece45
 - `corepack pnpm exec vitest run --maxWorkers=2 apps/viewer/test/report-loader.test.ts apps/viewer/test/viewer.test.tsx` passed 36/36. `corepack pnpm test --maxWorkers=2` passed 221/221 across 30 files. Smoke passed 5/5, regression passed 3/3, and `git diff --check` passed.
 - The README's `corepack pnpm -r run build` command passed in a shell with no pnpm shim on `PATH`. The AM-01 through AM-14 and AM-22 notes remain historical evidence. The v1 `namedCheck` field discrepancy predates this candidate and is a contract follow-up.
 
-The candidate diff awaits approval on `codex/am31-antigravity-audit`. Prior hosted results still refer to `2b2319c`. Final-SHA hosted CI, standalone Linux feature replays and signed-out source and demo access remain release gates.
+The maintainer approved this reviewed diff. The integration and its hosted evidence are recorded below.
+
+## Frozen AM-31 candidate and hosted verification
+
+The approved 13-file audit was committed as `3cd357b7ebb1509f426982e297a4fd0e23b3955a` on `codex/am31-antigravity-audit`. It was integrated into `codex/am31-integration-release` as frozen candidate `78eb96a971ebffc84dd4ca57d42850f25fe807f0`, with first parent `39fb881a660cb931c95ece452a8f935a37fced7a` and the audit commit as its second parent. Git confirmed that merge tree `b3c631e5f2ff3da763e09592dcf46262935247c9` exactly matches the approved audit tree. `git diff --check` passed. The push fast-forwarded the CI branch from `2b2319c` and `git ls-remote --refs` confirmed the frozen SHA.
+
+[GitHub Actions run 51092223461](https://github.com/lakshya14-ds/agentmesh/actions/runs/51092223461) completed successfully on workflow attempt 1, at the exact frozen SHA. Both jobs passed all 16 steps, including pinned setup, frozen install, lint, typecheck, tests, build, smoke, regression and the two core demos. Counts below came from the completed job logs.
+
+| Hosted platform | Vitest | Smoke | Regression | Reconciliation |
+| --- | --- | --- | --- | --- |
+| [Ubuntu](https://github.com/lakshya14-ds/agentmesh/actions/runs/51092223461/job/157764973718) | 221 passed, 0 failed, 0 skipped across 30 files in 31.74 s | 5 passed | 3 passed | 2 receiving invocations, 0 stale-guard invocations |
+| [Windows](https://github.com/lakshya14-ds/agentmesh/actions/runs/51092223461/job/157764974972) | 221 passed, 0 failed, 0 skipped across 30 files in 220.21 s | 5 passed | 3 passed | 2 receiving invocations, 0 stale-guard invocations |
+
+The hosted Ubuntu job closes the Linux core gate. Remaining release blockers are standalone Linux verification for all six feature routes, including AM-28’s POSIX child-signal replay, and verification that intended reviewers can access the source and play a demo for the AM-31 revision through the approved access route. Default-branch promotion, the release tag and AM-15 submission remain maintainer release steps. The verification record follows the frozen candidate in local history.
