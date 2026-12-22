@@ -182,7 +182,7 @@ On prior candidate `78eb96a971ebffc84dd4ca57d42850f25fe807f0` (tree `b3c631e5f2f
 - **Candidate (`codex/am31-integration-release`):** `6539210f0ffc43f86321f5338930586333124833` (parent `7d5bc1c4575df5cc24ee1b2da4c1b821d5bd5952`, tree `d745b6eff6b28ace5e1f56ecdf3338fbfba00201`, subject `fix(am-28): exercise real POSIX interruption in replay fixture`).
 - **Only changed file in candidate:** `fixtures/same-test-replay-demo.ts` (`+6/-1`), exporting `limit` and sending uncatchable `SIGKILL` to the synthetic child process while preserving the CRLF test artifact, `scripts/replay-same-test.mjs`, CLI, runner, receipt schema, and release CI workflow.
 - **Linux harness (`codex/am31-linux-replays`):** `3817f31e6480451397a702b8a831a80736a197ed` (parent `e395d850ef436d6015799cc0edd5e10dc076186b`, tree `1881e398c399342a6607878185897b668f391d62`, subject `ci: run stock AM-28 POSIX replay on candidate 6539210`). Updated `.github/workflows/ci.yml` (`+5/-5`) to pin `EXPECTED_SHA`, `EXPECTED_TREE`, and the separate `candidate` checkout to `6539210`, assert `cleanup` equals `["removed", "removed"]` on AM-28, and remove the historical `AM-28 POSIX diagnostic with a valid fixture module` step.
-- **Verified remote refs:** `git ls-remote --refs origin` confirmed `codex/am31-integration-release` at `6539210f0ffc43f86321f5338930586333124833` and `codex/am31-linux-replays` at `3817f31e6480451397a702b8a831a80736a197ed`. This verification-doc commit stays local so the remote release candidate ref remains pinned to the tested SHA.
+- **Verified remote refs (at candidate freeze):** `git ls-remote --refs origin` confirmed `codex/am31-integration-release` at `6539210f0ffc43f86321f5338930586333124833` and `codex/am31-linux-replays` at `3817f31e6480451397a702b8a831a80736a197ed`. The verification-doc commit `37d107836f5405892e02c63a6efcd1b6b59ddbd5` stayed local while PR `#3` was reviewed, then landed on `am-06-gemini-extraction` after merge (see below).
 - **Transient connectivity notes:** Git HTTPS calls on the Windows host hit intermittent port 443 TCP timeouts (~21 s) between pushes: post-push `ls-remote` after `6539210` timed out once, the initial harness `ls-remote` timed out once before succeeding, and the first harness push hung under global `http.lowspeedlimit=0` / `http.lowspeedtime=999999` (canceled after the push had already landed on GitHub, confirmed by `Everything up-to-date` on retry). A final `ls-remote` verified both refs cleanly on attempt 1.
 
 ### Local Windows validation (`6539210` pre-commit diff)
@@ -236,6 +236,16 @@ Sanitized AM-28 POSIX receipt summary logged by [job 157835185749](https://githu
 All technical gates for candidate `6539210f0ffc43f86321f5338930586333124833` passed (local Windows gates, hosted Ubuntu and Windows core CI, and all 6/6 standalone Linux feature routes including 17/17 AM-28 POSIX cases).
 
 **Remaining release blockers.**
-1. **Reviewer source access:** Repository visibility badge still reads `Private` in the signed-in Chrome session (prior anonymous HTTPS checks on `78eb96a` returned HTTP 404). No visibility or permission changes were made; access for intended reviewers through an approved private route remains unverified.
-2. **AM-31 demo:** Deferred by the maintainer.
-3. **Maintainer promotion/submission tasks:** Default-branch merge/PR decision, release tag, Muse Code benchmark/README sync, AM-22/AM-15 completion, and Day 5 checklist sign-off remain with the maintainer.
+1. **AM-31 demo:** Deferred by the maintainer.
+2. **Maintainer release/submission tasks:** Release tag, Muse Code benchmark/README sync, AM-22/AM-15 completion, and Day 5 checklist sign-off remain with the maintainer.
+
+## PR #3 merge and reviewer access (`f1c52ec`)
+
+- **PR #3:** [AM-31: integrate replay features and verified release candidate](https://github.com/lakshya14-ds/agentmesh/pull/3) merged into `am-06-gemini-extraction` as merge commit `f1c52ece46fa73ede572dd732132991382a3c7ba` (parents `a0f3c093db6cb79d9e1129119f2422e5cc075dea` and `6539210f0ffc43f86321f5338930586333124833`, tree `d745b6eff6b28ace5e1f56ecdf3338fbfba00201`). Branch `codex/am31-integration-release` was kept intact.
+- **Reviewer access:** Confirmed by the maintainer prior to opening PR `#3`. Repository visibility remained `Private` (no visibility or permission changes were made).
+- **PR checks (5/5 green at merge):**
+  - Push `CI` run [`51111921677`](https://github.com/lakshya14-ds/agentmesh/actions/runs/51111921677): [Ubuntu](https://github.com/lakshya14-ds/agentmesh/actions/runs/51111921677/job/157834238365) and [Windows](https://github.com/lakshya14-ds/agentmesh/actions/runs/51111921677/job/157834237510) succeeded (`30/30` files, `221/221` tests).
+  - Pull request `CI` run [`51157013728`](https://github.com/lakshya14-ds/agentmesh/actions/runs/51157013728) on merge commit `8ad64532eb1df2712b591715e43bd344f5b0d658` (`6539210` into `a0f3c093`): [Ubuntu](https://github.com/lakshya14-ds/agentmesh/actions/runs/51157013728/job/157992094563) (`1m 37s`, `30/30` files, `221/221` tests, `5` smoke, `3` regressions, both demos `2/0`) and [Windows](https://github.com/lakshya14-ds/agentmesh/actions/runs/51157013728/job/157992095136) (`6m 34s`, `30/30` files, `221/221` tests, `5` smoke, `3` regressions, both demos `2/0`) succeeded.
+  - [CodeRabbit check `158004706383`](https://github.com/lakshya14-ds/agentmesh/pull/3/checks?check_run_id=158004706383) succeeded (`1m 16s`) on the Free plan (walkthrough summary only; workspace preparation and analysis steps skipped).
+- **Post-merge `CI`:** Push run [`51164640745`](https://github.com/lakshya14-ds/agentmesh/actions/runs/51164640745) started on `am-06-gemini-extraction` (`f1c52ec`).
+- **Demo status:** AM-31 demo remains deferred.
