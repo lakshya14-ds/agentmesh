@@ -529,3 +529,7 @@ The compiled AM-25 contribution and AM-26 review delta routes passed, as did the
 ```powershell
 corepack pnpm exec vitest run --maxWorkers=2 packages/contracts/test/merge-rehearsal.test.ts packages/cli/test/merge-rehearsal.test.ts packages/cli/test/disposable-git.test.ts packages/cli/test/undo-preview.test.ts
 ```
+
+## AM-31 · Windows verification started
+
+The [fresh-clone verification record](AM31_VERIFICATION.md) covers the Windows root gates and all six compiled feature routes from the accepted AM-30 tip. Linux, hosted CI, viewer usability and signed-out release checks remain open.
