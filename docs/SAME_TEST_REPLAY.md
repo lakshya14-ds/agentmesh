@@ -37,7 +37,7 @@ The script creates a source repository and report folder in a temporary director
 
 ## Disposable Git interface
 
-Import `withDisposableCheckout`, `DisposableCheckout`, and `ScratchResult` from `@agentmesh/cli/disposable-git`. Call `withDisposableCheckout(sourceRoot, fullCommit, async (scratch) => value)`. The callback receives a pinned detached checkout, a private data directory, an isolated process environment and a bounded `git(args)` function. It owns its operation and any additional process limits. Scratch paths expire when the callback returns.
+Import `withDisposableCheckout`, `DisposableCheckout`, and `ScratchResult` from `@agentmesh/cli/disposable-git`. Call `withDisposableCheckout(sourceRoot, fullCommit, async (scratch) => value)`. The callback receives a pinned detached checkout, a private data directory and an isolated process environment. Use `git(args): Promise<string>` for strict UTF-8 Git output such as commit IDs or path listings. Use `gitBytes(args): Promise<Buffer>` for exact stdout bytes such as patches or blobs. Both use the same Git configuration, 30-second timeout, and 4 MiB buffer limit. The callback owns its operation and any additional process limits. Scratch paths expire when the callback returns.
 
 The lifecycle initializes independent Git metadata, fetches the requested object from the explicit local source, verifies the checkout and cleans up the owned temporary root. It reports setup or callback failure separately from cleanup. Checkout, output and Git operation budgets are bounded. Scratch writes stay in the owned temporary root. AM-28 compares the guarded before and after scratch state and artifact digests, allowing the selected overlay. Both runs get fresh scratch state.
 

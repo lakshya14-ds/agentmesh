@@ -1,0 +1,40 @@
+{
+  "kind": "undo-preview",
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-22T03:54:47.781Z",
+  "contribution": {
+    "taskId": "AM29-keep-one-undo-one",
+    "sessionId": "ca4ca428-c97a-45d8-abc6-1e80b9d8cbb4",
+    "recordId": "88460939-b966-4d3b-9b9a-1a71d64e6cb0",
+    "declaredTool": "fixture-agent-a",
+    "declaredBy": "operator",
+    "attribution": "declared",
+    "recordBaseHead": "ff16c36d1f81cb4afdf306cea9b39b41c2ac9179",
+    "recordHead": "a8014a6427c4d3ed0bb51a51c24b2e6b6f657e15",
+    "gitObservationReason": "RANGE_CONFIRMED"
+  },
+  "selectedCommit": "a8014a6427c4d3ed0bb51a51c24b2e6b6f657e15",
+  "selectedParents": [
+    "ff16c36d1f81cb4afdf306cea9b39b41c2ac9179"
+  ],
+  "parentCommit": "ff16c36d1f81cb4afdf306cea9b39b41c2ac9179",
+  "targetCommit": "fb9f7cfdefe77dc578ab45c4a130425403fc855c",
+  "ancestry": "descendant",
+  "outcome": "clean",
+  "reasonCode": "REVERSAL_CLEAN",
+  "conflictPaths": [],
+  "patch": {
+    "sha256": "f8397fbb42ab45441d458147ed248717f8f53b24e18469b44ba09a2ac0867ce5",
+    "byteLength": 614,
+    "affectedPaths": [
+      "docs/feature notes.md",
+      "src/config.mjs"
+    ],
+    "validated": true,
+    "exported": true
+  },
+  "cleanup": {
+    "preview": "removed",
+    "validation": "removed"
+  }
+}

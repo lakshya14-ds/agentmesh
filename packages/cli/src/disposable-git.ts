@@ -16,6 +16,7 @@ export type DisposableCheckout = {
   privateDirectory: string;
   env: NodeJS.ProcessEnv;
   git(args: readonly string[]): Promise<string>;
+  gitBytes(args: readonly string[]): Promise<Buffer>;
 };
 
 type OperationResult<T> =
@@ -85,7 +86,7 @@ export async function withDisposableCheckout<T>(
     for (const key of Object.keys(env)) {
       if (/^(?:NODE_OPTIONS|NODE_PATH|NODE_TEST_CONTEXT|NODE_V8_COVERAGE)$/iu.test(key)) delete env[key];
     }
-    const git: DisposableCheckout["git"] = async (args) => {
+    const gitBytes: DisposableCheckout["gitBytes"] = async (args) => {
       try {
         const { stdout } = await runFile("git", [
           "--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.autocrlf=false",
@@ -94,11 +95,19 @@ export async function withDisposableCheckout<T>(
           cwd: root, env, encoding: "buffer", timeout: 30_000, killSignal: "SIGKILL",
           maxBuffer: 4 * 1024 * 1024, windowsHide: true,
         });
-        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(stdout);
+        return stdout;
       } catch (error) {
         const processError = error as { killed?: boolean; signal?: string };
         const reason = processError.killed ? "timeout" : processError.signal ? "interrupted" : "error";
         throw new ScratchGitError(reason, error);
+      }
+    };
+    const git: DisposableCheckout["git"] = async (args) => {
+      const stdout = await gitBytes(args);
+      try {
+        return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(stdout);
+      } catch (error) {
+        throw new ScratchGitError("error", error);
       }
     };
     await git(["init", "--template=", `--object-format=${commit.length === 64 ? "sha256" : "sha1"}`]);
@@ -106,7 +115,7 @@ export async function withDisposableCheckout<T>(
     await git(["checkout", "--detach", commit, "--"]);
     if ((await git(["rev-parse", "--verify", "HEAD^{commit}"])).trim() !== commit) throw new Error("Unexpected scratch HEAD");
     setupFinished = true;
-    result = { status: "completed", value: await operation({ root, privateDirectory, env, git }) };
+    result = { status: "completed", value: await operation({ root, privateDirectory, env, git, gitBytes }) };
   } catch (error) {
     result = { status: setupFinished ? "operation-failed" : "setup-failed", reason: failureReason(error) };
   } finally {
