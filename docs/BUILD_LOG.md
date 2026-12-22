@@ -428,3 +428,37 @@ Final checks ran on Windows using Node 24.24.0 and pnpm 11.25.0 through Corepack
 - `node scripts/replay-dependency-receipt.mjs` reproduced four changes across two manifests, the lockfile-only result and the partial receipt with exit 3, three verified rows and one unverifiable rationale. Its source-state guard passed.
 
 AM-28 local acceptance is complete. Ubuntu, hosted CI, live-provider checks and the POSIX-only child-signal fixture were outside this Windows run.
+
+## AM-29 · Keep One, Undo One local candidate · Dec 22, 2026 (IST)
+
+Based on the approved AM-28 integration tip `b9c7a0de9d88026218d702edc4222c1a3b2bcc24` on `codex/am29-keep-one-undo-one`. The candidate awaits Codex review (Git semantics and shared CLI wiring) and maintainer merge approval.
+
+[Keep One, Undo One](KEEP_ONE_UNDO_ONE.md) implements `agentmesh undo-preview --task <id> --record <id> --commit <full-sha> --target <full-sha> [--out <json-path>] [--patch-out <patch-path>]` (`kind: "undo-preview"`, `schemaVersion: 1`). It reuses `readContributionSession`, `readContributionRecord`, `resolveReceiptOutput`, `writeReceiptFile`, and `@agentmesh/cli/disposable-git` without modifying `disposable-git.ts`, `git.ts`, `contribution.ts`, or `packages/contracts/`. The only shared edit is the two-line registration in `packages/cli/src/index.ts`. Clean reversals validate the binary-safe staged patch in an independent second disposable checkout (`git write-tree` equality). Conflicts read literal NUL-terminated unmerged index entries (`git ls-files -u -z`) and withhold `--patch-out`. Raw diagnostics and temporary paths stay out of portable JSON exports.
+
+### Compiled Windows replay
+
+`node scripts/replay-undo-preview.mjs` ran on Node `24.24.0` and pnpm `11.25.0` in a disposable Windows directory with spaces (`source with spaces`, tracked path `docs/feature notes.md`). Task `AM29-keep-one-undo-one` recorded two adjacent single-parent fixture commits (`fixture-agent-a` `88460939-b966-4d3b-9b9a-1a71d64e6cb0`, `fixture-agent-b` `2126627c-c0b9-4b39-bb5f-31c654d6cf1e`) and merge record `296bab6a-e764-4afc-94cf-c0c05f9813a1` through the compiled AM-25 CLI.
+
+Fixture commits: `base = ff16c36d1f81cb4afdf306cea9b39b41c2ac9179`, `commitA = a8014a6427c4d3ed0bb51a51c24b2e6b6f657e15`, `commitB = fb9f7cfdefe77dc578ab45c4a130425403fc855c`, `commitConflict = f81d4ce3f546518c9cabf786497e00544862a5fb`, `commitAlreadyReverted = 6e5ae2f2390d742d61df3bd53863950c663f93d8`, `commitDiverged = 6c2a05d3abdd9e135b666ccb9d1e09f71269f717`, and `commitMerge = 98195f914de926b3ad20f1cd26aef7bdcf5a578b`.
+
+| Scenario | Observed result |
+|---|---|
+| Clean reversal (`commitA` at `commitB`) | Exit `0`, `REVERSAL_CLEAN`, patch validated (`sha256: f8397fbb…`, `614` bytes), both scratch roots `removed`. Applying the patch only in a separate validation checkout restored `maxSeats: 10` and `docs/feature notes.md` while keeping `retries: 5` and `src/adjacent.mjs`. |
+| Conflicting reversal (`commitA` at `commitConflict`) | Exit `0`, `REVERSAL_CONFLICT`, `conflictPaths: ["docs/feature notes.md", "src/config.mjs"]`, `patch: null`, patch file withheld. |
+| Empty reversal (`commitA` at `commitAlreadyReverted`) | Exit `0`, `REVERSAL_EMPTY`. |
+| Refusals (merge, missing target, unrelated target, record mismatch) | Exit `2` with `MERGE_COMMIT`, `TARGET_UNAVAILABLE`, `TARGET_NOT_DESCENDANT`, and `RECORD_COMMIT_MISMATCH`. |
+| Shallow clone (`commitB` missing parent) | Exit `3` with `HISTORY_INCOMPLETE`. |
+| Protected/existing output & source state | Overwriting existing `--out` exited `2` leaving original bytes intact. Receiving `HEAD`, refs, index bytes, status, and evidence stayed identical. |
+
+The validated `clean-preview.json` export is committed as [undo-preview-report.valid.json](../fixtures/undo-preview-report.valid.json). Automated Vitest coverage also verified `ROOT_COMMIT`, `SCRATCH_SETUP_FAILED`, `SCRATCH_TIMEOUT`, generic Git `REVERSAL_FAILED` (exit 128 without leaking stderr), `cleanup: "failed"` (exit `3`), unknown task/record, protected `.git/`/`.agentmesh/` paths, and `--out`/`--patch-out` collisions.
+
+### Candidate checks
+
+- Node `24.24.0` and pnpm `11.25.0` through Corepack (verified via `corepack pnpm exec node --version`).
+- `corepack pnpm install --frozen-lockfile` (reused 264 packages), `corepack pnpm lint` (0 errors, 0 warnings), `corepack pnpm typecheck`, `corepack pnpm -r run build` (used directly because `pnpm` is unshimmed on `PATH`), and `git diff --check` passed.
+- Focused `vitest run packages/cli/test/undo-preview.test.ts packages/cli/test/disposable-git.test.ts` passed 9/9 across 2 files. Full `corepack pnpm test` passed 209/209 across 28 files.
+- `corepack pnpm smoke` passed 5/5 checks. `corepack pnpm test:regression` passed 3/3 scenarios.
+- `corepack pnpm demo:replay` reproduced all four expected verifier outcomes. `corepack pnpm demo:reconcile` recorded 2 receiving invocations and 0 stale-guard invocations.
+- `node scripts/replay-same-test.mjs` passed all 16 AM-28 receipt scenarios (`expected-fail-to-pass`, `pass-to-pass`, `fail-to-fail`, and inconclusive cases) with clean scratch cleanup.
+- Initial test failures were resolved (`utcTimestampSchema` is not re-exported from `@agentmesh/contracts`, so `z.iso.datetime()` was used; `maxSeats` and `retries` in the fixture were separated into non-overlapping hunks), along with ESLint rules for unused initializers and explicit Node imports in the replay script.
+- Hosted CI, Ubuntu, and live-provider checks were skipped (local Windows candidate run). Reports and raw logs remain local.

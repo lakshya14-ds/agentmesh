@@ -15,6 +15,7 @@ import { reviewDeltaHandlers } from "./review-delta.js";
 import { reconcile, type ReconcileOptions } from "./reconcile.js";
 import { runResume } from "./resume.js";
 import { registerSameTestReplay } from "./same-test-replay-command.js";
+import { registerUndoPreviewCommand } from "./undo-preview-command.js";
 import { GitRepository } from "./git.js";
 import { InputError, LocalStore, readJson } from "./store.js";
 import { verifyCheckpoint } from "./verify.js";
@@ -111,6 +112,7 @@ registerContributionCommands(program, openWorkspace, contributionHandlers);
 registerReviewDeltaCommands(program, openWorkspace, reviewDeltaHandlers);
 registerDependencyReceiptCommand(program, openWorkspace);
 registerSameTestReplay(program, openWorkspace);
+registerUndoPreviewCommand(program, openWorkspace);
 
 try {
   await program.parseAsync();
