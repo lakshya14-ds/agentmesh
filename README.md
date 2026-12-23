@@ -57,7 +57,12 @@
 
 ## Develop locally
 
-Use Node from [.node-version](.node-version) with Corepack enabled. Corepack selects the workspace's pinned pnpm version.
+Use Node `24.24.0` from [.node-version](.node-version) with Corepack enabled. Corepack selects pnpm `11.25.0`. On Windows with the user-scoped toolchain outside `%TEMP%`, dot-source it first (system `PATH` Node may be older unless overridden):
+
+```powershell
+. "$env:LOCALAPPDATA\Programs\agentmesh-toolchain\activate.ps1"
+pnpm exec node --version
+```
 
 ```sh
 corepack enable
@@ -84,9 +89,21 @@ After `pnpm build`, run `pnpm demo:reconcile` for a zero-key replay with two lin
 
 Open the local viewer and import the path printed for `beforeIntegration`, `integratedAfterCheck`, `correctedAfterCheck`, or `independentCheck`. Follow a shared check's source links to inspect the original verdicts. The replay also prints a `comparison` file for the two-verifier baseline. See the [AM-22 observations and release gates](docs/AM22_RESULTS.md).
 
-### Rehearse a merge
+### Rehearse a merge and run the six feature routes
 
-Run a configured named check on two pinned local commits and their trial merge. See the [Merge Rehearsal guide](docs/MERGE_REHEARSAL.md) for the command, receipt and offline seats replay.
+After `pnpm build`, run the compiled offline replays for AM-27 through AM-30, and use the documented CLI commands in the [AM-25 Contribution Receipts guide](docs/CONTRIBUTION_RECEIPT_CONTRACT.md#shared-cli-surface) and [AM-26 Review Delta guide](docs/REVIEW_DELTA.md#commands):
+
+```sh
+node scripts/replay-dependency-receipt.mjs
+node scripts/replay-same-test.mjs
+node scripts/replay-undo-preview.mjs
+node scripts/replay-merge-rehearsal.mjs
+```
+
+- **Validated sample outputs:** [v1 report](packages/contracts/fixtures/v1/report.valid.json) · [reconciliation](packages/contracts/fixtures/reconciliation/v1/report.valid.json) · [AM-25 contribution receipt](packages/contracts/fixtures/contribution/v1/receipt.valid.json) · [AM-26 review delta](packages/contracts/fixtures/review-delta/v1/report.valid.json) · [AM-27 dependency receipt](packages/contracts/fixtures/dependency-receipt/v1/receipt.valid.json) · [AM-28 same-test replay](packages/contracts/fixtures/same-test-replay/v1/receipt.valid.json) · [AM-29 undo preview](fixtures/undo-preview-report.valid.json) · [AM-30 merge rehearsal](packages/contracts/fixtures/merge-rehearsal/v1/receipt.valid.json).
+- **Supported host routes:** Explicit CLI and exported JSON/Markdown file routes are verified for Codex, Antigravity, and Muse Code; native skill auto-discovery across all hosts is unverified (see [skills/agentmesh/SKILL.md](skills/agentmesh/SKILL.md) and [AM-01–AM-14 audit](docs/AM01_AM14_AUDIT.md)).
+- **Documented evaluation data:** [AM-11 paired benchmark](bench/AM11_RESULTS.md) (`n = 3` pairs, exploratory: `3/3` vs `0/3` correct first recommendations, median `2,664 ms` final reply, `0/2` incorrect carry-forwards per pair in both arms; Windows `verify` median `971 ms`, `8/15` runs under `1 s`) and [AM-22 reconciliation comparison](docs/AM22_RESULTS.md) (`1` fixture, `2` sources, `8` claims on commit C: `2 → 1` recommendations, `1/1` invoked, `6/8` open, `0/8` incorrectly resolved, `0` stale-guard invocations at D; [raw JSON](bench/AM22-comparison.json)).
+- See the [Merge Rehearsal guide](docs/MERGE_REHEARSAL.md) for the command, receipt and offline seats replay.
 
 ### Export a resume packet (including budget spillover)
 
@@ -126,4 +143,7 @@ Both bind to `127.0.0.1` and serve bundled local assets only.
 
 ## Release verification
 
-See the [AM-31 verification record](docs/AM31_VERIFICATION.md) for the checked revisions, platform results and remaining release gates. The earlier `v0.1.0-hackathon` tag points to `b43f1c6`. The [AM-01 through AM-14 audit](docs/AM01_AM14_AUDIT.md) and [AM-14 demo](docs/AM14_DEMO.md) preserve the earlier evidence.
+- **Tested source revision:** `dc92373cc74c8b886019032221703baf799bf989` (integrated on default branch `main`, PR `#1`–`#4` merged; subsequent docs-only commits may advance `main`). Both `CI #22` and `CI #23` passed on Ubuntu and Windows (`30/30` test files, `221/221` tests, `5` smoke, `3` regressions, both core demos).
+- **Six-route feature matrix at `dc92373`:** Fresh Windows clone passed `6/6` routes (AM-28: `16/16` executed, `1` POSIX case skipped on `win32`). Dedicated Ubuntu run `51264301768` (`codex/am31-linux-replays-dc92373`) passed `6/6` routes (AM-28: `17/17` incl. POSIX `TEST_INTERRUPTED`) plus PR `#4`'s `9/9` Vitest regressions.
+- **Versions & scope:** Annotated tag `v0.1.0-hackathon` remains preserved at `b43f1c6` (`codex/am-13-rc`). Proposed GitHub milestone tag `v0.2.0` targets tested source revision `dc92373` (Option A: all workspace `package.json` versions and emitted `verifierVersion` stay `0.1.0`); tag creation and GitHub Release publication await maintainer approval. AM-16 (MCP) is skipped and the AM-31 demo remains deferred.
+- See the [AM-31 verification record](docs/AM31_VERIFICATION.md) for exact SHA-linked evidence and historical runs. The [AM-01 through AM-14 audit](docs/AM01_AM14_AUDIT.md) and [AM-14 demo](docs/AM14_DEMO.md) preserve the earlier evidence.
