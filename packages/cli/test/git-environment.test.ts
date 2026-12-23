@@ -7,6 +7,7 @@ const checkout = resolve("fixture root", "receiving repo");
 test("carries the launcher's exact directory trust into Git and filters unrelated overrides", () => {
   const env = gitInspectionEnvironment(resolve(checkout, "docs"), {
     PATH: "keep this",
+    LC_ALL: "fr_FR.UTF-8",
     GIT_DIR: resolve("unrelated checkout", ".git"),
     GIT_WORK_TREE: resolve("unrelated checkout"),
     GIT_CONFIG_GLOBAL: resolve("other config"),
@@ -20,6 +21,7 @@ test("carries the launcher's exact directory trust into Git and filters unrelate
   });
   expect(env).toEqual({
     PATH: "keep this",
+    LC_ALL: "C",
     GIT_NO_LAZY_FETCH: "1",
     GIT_NO_REPLACE_OBJECTS: "1",
     GIT_CONFIG_COUNT: "1",

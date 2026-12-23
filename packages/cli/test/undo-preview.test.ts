@@ -262,6 +262,36 @@ test("distinguishes generic Git, setup, timeout, validation, and cleanup failure
   expect(genericGitError.report.conflictPaths).toEqual([]);
   expect(JSON.stringify(genericGitError.report)).not.toContain("synthetic git error");
 
+  const oversizedBuffer = await createUndoPreview(
+    repo,
+    { task: taskId, record: recA, commit: fixture.commitA, target: fixture.commitB },
+    {
+      withCheckout: (sourceRoot, revision, operation) => withDisposableCheckout(
+        sourceRoot,
+        revision,
+        (scratch) => operation({
+          ...scratch,
+          gitBytes: (args) => {
+            if (args[0] === "diff" && args.includes("--cached") && args.includes("--binary")) {
+              return Promise.reject({
+                reason: "error",
+                cause: Object.assign(new Error("stdout maxBuffer length exceeded"), {
+                  code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+                }),
+              });
+            }
+            return scratch.gitBytes(args);
+          },
+        }),
+      ),
+    },
+  );
+  expect(oversizedBuffer.report.outcome).toBe("inspection-failed");
+  expect(oversizedBuffer.report.reasonCode).toBe("PATCH_OVERSIZED");
+  expect(oversizedBuffer.report.patch).toBeNull();
+  expect(oversizedBuffer.patchBytes).toBeNull();
+  expect(undoPreviewExitCode(oversizedBuffer.report)).toBe(3);
+
   let call = 0;
   const cleanupFailed = await createUndoPreview(
     repo,

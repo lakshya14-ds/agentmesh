@@ -197,6 +197,13 @@ function exitCodeFromCause(error: unknown): number | undefined {
   return typeof cause.code === "number" ? cause.code : undefined;
 }
 
+function isMaxBufferError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("cause" in error)) return false;
+  const cause = error.cause;
+  return typeof cause === "object" && cause !== null && "code" in cause &&
+    cause.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+}
+
 function parsePathNames(output: string): string[] | null {
   if (!output) return [];
   if (!output.endsWith("\0")) return null;
@@ -611,9 +618,18 @@ export async function createUndoPreview(
     const affectedPaths = parsePathNames(await scratch.git(["diff", "--cached", "--name-only", "-z"]));
     if (affectedPaths === null) return { kind: "failed", reasonCode: "INSPECTION_FAILED" };
 
-    const patch = await scratch.gitBytes([
-      "diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-color", "--no-textconv",
-    ]);
+    let patch: Buffer;
+    try {
+      patch = await scratch.gitBytes([
+        "diff", "--cached", "--binary", "--full-index", "--no-ext-diff", "--no-color", "--no-textconv",
+      ]);
+    } catch (error) {
+      const reason = errorReason(error);
+      if (reason === "timeout") return { kind: "failed", reasonCode: "SCRATCH_TIMEOUT" };
+      if (reason === "interrupted") return { kind: "failed", reasonCode: "SCRATCH_INTERRUPTED" };
+      if (isMaxBufferError(error)) return { kind: "failed", reasonCode: "PATCH_OVERSIZED" };
+      return { kind: "failed", reasonCode: "INSPECTION_FAILED" };
+    }
     if (affectedPaths.length === 0 || patch.length === 0) return { kind: "empty-reversal" };
     if (patch.length > MAX_UNDO_PREVIEW_PATCH_BYTES) {
       return { kind: "failed", reasonCode: "PATCH_OVERSIZED" };
