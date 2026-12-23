@@ -1,8 +1,8 @@
-name: AM-31 Linux feature replays
+name: AM-31 Linux feature replays (dc92373)
 
 on:
   push:
-    branches: [codex/am31-linux-replays]
+    branches: [codex/am31-linux-replays-dc92373]
 
 permissions:
   contents: read
@@ -16,8 +16,8 @@ jobs:
         shell: bash
         working-directory: candidate
     env:
-      EXPECTED_SHA: 6539210f0ffc43f86321f5338930586333124833
-      EXPECTED_TREE: d745b6eff6b28ace5e1f56ecdf3338fbfba00201
+      EXPECTED_SHA: dc92373cc74c8b886019032221703baf799bf989
+      EXPECTED_TREE: c1cc7f1370e04a32fccfb4cec780d4eaa0bd6626
       GEMINI_API_KEY: ""
       GOOGLE_API_KEY: ""
     steps:
@@ -29,7 +29,7 @@ jobs:
       - name: Check out the frozen AM-31 candidate
         uses: actions/checkout@v6
         with:
-          ref: 6539210f0ffc43f86321f5338930586333124833
+          ref: dc92373cc74c8b886019032221703baf799bf989
           path: candidate
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -84,6 +84,9 @@ jobs:
       - name: AM-29 Keep One, Undo One
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/replay-undo-preview.mjs
+      - name: AM-29 PR #4 regressions on Linux
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm exec vitest run packages/cli/test/git-environment.test.ts packages/cli/test/undo-preview.test.ts
       - name: AM-30 Merge Rehearsal
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node scripts/replay-merge-rehearsal.mjs
@@ -91,5 +94,6 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
           test -z "$(git status --porcelain)"
           git diff --check
