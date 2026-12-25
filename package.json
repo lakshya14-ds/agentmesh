@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/viewer/tsconfig.json && tsc --noEmit -p apps/viewer/tsconfig.test.json",
     "test": "vitest run",
     "test:regression": "node scripts/verify-regressions.mjs",
-    "build": "pnpm -r run build",
+    "build": "node scripts/build.mjs",
     "smoke": "node scripts/smoke.mjs",
     "fixture:generate": "node fixtures/limit-demo.ts",
     "demo:reconcile": "node scripts/replay-reconciliation.mjs",

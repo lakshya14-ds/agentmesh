@@ -108,7 +108,7 @@ export function ClaimDetail({
             </dt>
             <dd className="mt-1 text-xs font-medium text-ink">
               {CLAIM_STATUS_LABELS[claim.status]}{" "}
-              <span className="font-mono text-[11px] text-text-muted">({claim.status})</span>
+              <span className="font-mono text-[11px] text-text-muted whitespace-nowrap">({claim.status})</span>
             </dd>
           </div>
           <div className="min-w-0 rounded-lg border border-border-subtle bg-surface-muted/40 p-2.5">
@@ -139,11 +139,11 @@ export function ClaimDetail({
               {isTestClaim ? "Recorded pass vs receiving checkout" : "Source and receiving checkouts"}
             </h3>
             <dl className="mt-2 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-              <div className="min-w-0 rounded border border-border-subtle bg-surface p-2">
+              <div className="flex min-w-0 flex-col rounded border border-border-subtle bg-surface p-2">
                 <dt className="text-[10px] font-semibold tracking-wider text-text-muted uppercase">
                   {isTestClaim ? "Source (recorded here)" : "Source checkout"}
                 </dt>
-                <dd className="mt-0.5 space-y-0.5">
+                <dd className="mt-auto pt-0.5 space-y-0.5">
                   <span className="font-mono font-semibold text-ink">
                     {shortenCommit(sourceCheckout.head)}
                   </span>{" "}
@@ -155,11 +155,11 @@ export function ClaimDetail({
                   </span>
                 </dd>
               </div>
-              <div className="min-w-0 rounded border border-border-subtle bg-surface p-2">
+              <div className="flex min-w-0 flex-col rounded border border-border-subtle bg-surface p-2">
                 <dt className="text-[10px] font-semibold tracking-wider text-text-muted uppercase">
                   {isTestClaim ? "Receiving (action applies here)" : "Receiving checkout"}
                 </dt>
-                <dd className="mt-0.5 space-y-0.5">
+                <dd className="mt-auto pt-0.5 space-y-0.5">
                   {targetCheckout.head === null ? (
                     <span className="font-semibold text-unverified-fg">
                       Unknown receiving checkout ({targetCheckout.worktreeState})
